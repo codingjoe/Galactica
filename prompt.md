@@ -53,9 +53,9 @@ Do not infer AI use from non-native English, terse comments, or simple code.
 1. Comment the verdict and the findings. Keep it short and under 4000 characters.
 
    - Find the previous report: `gh pr view "$PR_NUMBER" --json comments --jq '.comments[] | select(.body | contains("<!-- heimdall:report -->")) | .id'`
-   - If an ID is returned, update it: `gh api -X PATCH "repos/$GH_REPO/issues/comments/<id>" -F body=@-` with a quoted heredoc.
-   - Otherwise create it: `gh pr comment "$PR_NUMBER" --body-file -` with a quoted heredoc.
-   - Never interpolate PR text into a double-quoted shell argument.
+   - If an ID is returned, update it: `gh api -X PATCH "repos/$GH_REPO/issues/comments/<id>" -f body='<body>'`
+   - Otherwise create it: `gh pr comment "$PR_NUMBER" --body '<body>'`
+   - Pass the body as a single-quoted shell argument. Escape each single quote in the body as `'\''`. Do not use heredocs, pipes, or files.
 
    Use this format:
 

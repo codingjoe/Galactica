@@ -82,7 +82,9 @@ runs:
 
         args=(
           -s --no-auto-update --no-ask-user
-          --allow-tool='shell(gh pr view:*),shell(gh pr diff:*),shell(gh pr comment:*),shell(gh pr edit:*),shell(gh pr close:*),shell(gh label create:*),shell(gh api:*)'
+          --allow-tool='shell(gh:*)'
+          --allow-url='https://api.github.com'
+          --allow-url='https://github.com'
         )
         if [[ -n $HEIMDALL_API_KEY ]]; then
           if [[ -z $HEIMDALL_MODEL || -z $HEIMDALL_BASE_URL ]]; then
