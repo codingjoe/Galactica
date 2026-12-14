@@ -36,6 +36,8 @@ jobs:
 
 No checkout. No build step. No PAT. `pull_request_target` is required for fork PRs.
 
+Public repositories must allow `pull_request_target` in an Actions policy. Create a policy for `.github/workflows/compliance.yml` and allow the `pull_request_target` event. Private and internal repositories do not need this.
+
 Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with `gh`, comments its verdict and evidence, applies one label, and closes slop pull requests. There is no data collector and no JSON parsing.
 
 GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
