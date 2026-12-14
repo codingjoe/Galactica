@@ -2,7 +2,7 @@
 
 Guard your repo against AI slop.
 
-Label AI-generated code. Comment the findings. Close sloppy PRs. Save maintainer time, and sanity.
+Label AI-generated code. Close sloppy pull requests. Comment the findings only on closed pull requests. Save maintainer time and sanity.
 
 ## Usage
 
@@ -31,7 +31,7 @@ jobs:
       issues: write
       copilot-requests: write
     steps:
-      - uses: codingjoe/heimdall@v1
+      - uses: codingjoe/heimdall@main
 ```
 
 No checkout. No build step. No PAT. `pull_request_target` is required for fork PRs.
@@ -65,31 +65,33 @@ gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
 JSON
 ```
 
-Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with `gh`, comments its verdict and evidence, applies one label, and closes slop pull requests. There is no data collector and no JSON parsing.
+Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with `gh`, applies one label, and closes slop pull requests. It comments the verdict and evidence only after closing. For every other verdict, the action writes the verdict to the workflow summary. There is no data collector and no JSON parsing.
 
 GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
 
-Set `close-pr: false` to add the slop label without closing.
+Set `close-pr: false` to add the slop label without closing. The verdict then appears in the workflow summary. Set `fail-on-ai` or `fail-on-slop` to fail the workflow for that verdict. The flags work with or without closing.
 
-Drafts and bots are skipped. Admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch are skipped by default. Change this with `exempt-roles` and `exempt-min-commits`.
+Drafts and bots are skipped. Admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch are skipped by default. Change this with `exempt-roles` and `exempt-min-commits`. Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty string to disable the commit exemption.
 
 ## Configuration
 
 ### Inputs
 
-| Input                     | Default                     | Use                                                        |
-| ------------------------- | --------------------------- | ---------------------------------------------------------- |
-| `model`                   | empty                       | Choose a model. Required with `api-key`                    |
-| `api-key`                 | empty                       | Use your own provider key                                  |
-| `provider`                | `openai`                    | Select `openai`, `azure`, or `anthropic`                   |
-| `base-url`                | empty                       | Set the provider endpoint. Required with `api-key`         |
-| `human-label`             | `🧬 human`                  | Label clean PRs                                            |
-| `ai-label`                | `🤖 toaster`                | Label AI-looking code                                      |
-| `slop-label`              | `💩 slop`                   | Label AI copy or author comments                           |
-| `close-pr`                | `true`                      | Set `false` to add the slop label without closing          |
-| `exempt-roles`            | `admin,member,collaborator` | List roles to skip                                         |
-| `exempt-min-commits`      | `5`                         | Set the default-branch commit count that exempts an author |
-| `additional-instructions` | empty                       | Append extra policy to the built-in prompt                 |
+| Input                     | Default                     | Use                                                                |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------ |
+| `model`                   | empty                       | Choose a model. Required with `api-key`                            |
+| `api-key`                 | empty                       | Use your own provider key                                          |
+| `provider`                | `openai`                    | Select `openai`, `azure`, or `anthropic`                           |
+| `base-url`                | empty                       | Set the provider endpoint. Required with `api-key`                 |
+| `human-label`             | `🧬 human`                  | Label clean PRs                                                    |
+| `ai-label`                | `🤖 toaster`                | Label AI-looking code                                              |
+| `slop-label`              | `💩 slop`                   | Label AI copy or author comments                                   |
+| `close-pr`                | `true`                      | Set `false` to add the slop label without closing                  |
+| `fail-on-ai`              | `false`                     | Fail the workflow for the AI label                                 |
+| `fail-on-slop`            | `false`                     | Fail the workflow for the slop label                               |
+| `exempt-roles`            | `admin,member,collaborator` | List roles to skip. Empty disables                                 |
+| `exempt-min-commits`      | `5`                         | Set the commit count that exempts an author. Empty or `0` disables |
+| `additional-instructions` | empty                       | Append extra policy to the built-in prompt                         |
 
 ### BYOK
 
@@ -112,7 +114,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: codingjoe/heimdall@v1
+      - uses: codingjoe/heimdall@main
         with:
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
