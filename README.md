@@ -90,4 +90,4 @@ jobs:
           model: gemma4:31b
 ```
 
-Supported providers are `openai`, `azure`, and `anthropic`. Use `openai` for Ollama Cloud.
+Supported providers are `openai`, `azure`, and `anthropic`.
