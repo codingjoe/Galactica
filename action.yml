@@ -1,0 +1,120 @@
+name: Heimdall
+description: Label human, AI-generated, or slop pull requests.
+author: codingjoe
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  model:
+    description: Copilot or BYOK model name. Required with api-key.
+  api-key:
+    description: Provider API key. Enables BYOK with base-url and model.
+  provider:
+    description: BYOK provider. One of openai, azure, or anthropic.
+    default: openai
+  base-url:
+    description: Provider API endpoint. Required with api-key.
+  human-label:
+    description: Label clean pull requests.
+    default: "🧬 human"
+  ai-label:
+    description: Label AI-looking code.
+    default: "🤖 toaster"
+  slop-label:
+    description: Label AI copy or author comments.
+    default: "💩 slop"
+  close-pr:
+    description: Close slop pull requests.
+    default: "true"
+  exempt-roles:
+    description: Comma-separated roles to skip.
+    default: admin,member,collaborator
+  exempt-min-commits:
+    description: Default-branch commit count that exempts an author.
+    default: "5"
+  additional-instructions:
+    description: Extra policy appended to the built-in prompt.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Copilot CLI
+      shell: bash
+      run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
+    - name: Heimdall
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        HEIMDALL_MODEL: ${{ inputs.model }}
+        HEIMDALL_API_KEY: ${{ inputs.api-key }}
+        HEIMDALL_PROVIDER: ${{ inputs.provider }}
+        HEIMDALL_BASE_URL: ${{ inputs.base-url }}
+        HEIMDALL_HUMAN_LABEL: ${{ inputs.human-label }}
+        HEIMDALL_AI_LABEL: ${{ inputs.ai-label }}
+        HEIMDALL_SLOP_LABEL: ${{ inputs.slop-label }}
+        HEIMDALL_CLOSE_PR: ${{ inputs.close-pr }}
+        HEIMDALL_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
+        HEIMDALL_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
+        HEIMDALL_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
+      run: |
+        prompt="$RUNNER_TEMP/heimdall-prompt.md"
+        HEIMDALL_CLOSE_PR=$(printf '%s' "$HEIMDALL_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
+        HEIMDALL_EXEMPT_ROLES=$(printf '%s' "$HEIMDALL_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
+        {
+          cat "$GITHUB_ACTION_PATH/prompt.md"
+          printf '\n## Runtime values\n\n'
+          printf -- '- Repository: %s\n' "$GH_REPO"
+          printf -- '- Pull request: %s\n' "$PR_NUMBER"
+          printf -- '- Default branch: %s\n' "$DEFAULT_BRANCH"
+          printf -- '- Human label: %s\n' "$HEIMDALL_HUMAN_LABEL"
+          printf -- '- Toaster label: %s\n' "$HEIMDALL_AI_LABEL"
+          printf -- '- Slop label: %s\n' "$HEIMDALL_SLOP_LABEL"
+          printf -- '- Close slop pull requests: %s\n' "$HEIMDALL_CLOSE_PR"
+          printf -- '- Exempt roles: %s\n' "$HEIMDALL_EXEMPT_ROLES"
+          printf -- '- Exempt minimum commits: %s\n' "$HEIMDALL_EXEMPT_MIN_COMMITS"
+          if [[ -n $HEIMDALL_ADDITIONAL_INSTRUCTIONS ]]; then
+            printf '\n## Additional instructions\n\n%s\n' "$HEIMDALL_ADDITIONAL_INSTRUCTIONS"
+          fi
+        } > "$prompt"
+
+        args=(
+          -s --no-auto-update --no-ask-user
+          --allow-tool='shell(gh pr view:*),shell(gh pr diff:*),shell(gh pr comment:*),shell(gh pr edit:*),shell(gh pr close:*),shell(gh label create:*),shell(gh api:*)'
+        )
+        if [[ -n $HEIMDALL_MODEL ]]; then
+          args+=(--model "$HEIMDALL_MODEL")
+        fi
+        if [[ -n $HEIMDALL_API_KEY ]]; then
+          if [[ -z $HEIMDALL_MODEL || -z $HEIMDALL_BASE_URL ]]; then
+            echo "api-key requires model and base-url" >&2
+            exit 1
+          fi
+          provider=$(printf '%s' "$HEIMDALL_PROVIDER" | tr '[:upper:]' '[:lower:]')
+          case $provider in
+            openai|azure|anthropic) ;;
+            *)
+              echo "provider must be openai, azure, or anthropic" >&2
+              exit 1
+              ;;
+          esac
+          providers=$(mktemp "$RUNNER_TEMP/heimdall-providers.XXXXXX")
+          chmod 600 "$providers"
+          export COPILOT_PROVIDERS_CONFIG="$providers"
+          export COPILOT_OFFLINE=true
+          trap 'rm -f "$providers"' EXIT
+          jq -n \
+            --arg type "$provider" \
+            --arg baseUrl "$HEIMDALL_BASE_URL" \
+            --arg apiKey "$HEIMDALL_API_KEY" \
+            --arg id "$HEIMDALL_MODEL" \
+            '{providers: [{name: "heimdall", type: $type, baseUrl: $baseUrl, apiKey: $apiKey}], models: [{id: $id, provider: "heimdall"}]}' \
+            > "$providers"
+          unset HEIMDALL_API_KEY
+        fi
+
+        copilot "${args[@]}" -p "$(cat "$prompt")"

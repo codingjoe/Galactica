@@ -2,7 +2,7 @@
 
 Guard your repo against AI slop.
 
-Label AI-generated code. Close sloppy PRs. Save maintainer time, and sanity.
+Label AI-generated code. Comment the findings. Close sloppy PRs. Save maintainer time, and sanity.
 
 ## Usage
 
@@ -36,11 +36,13 @@ jobs:
 
 No checkout. No build step. No PAT. `pull_request_target` is required for fork PRs.
 
+Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with `gh`, comments its verdict and evidence, applies one label, and closes slop pull requests. There is no data collector and no JSON parsing.
+
 GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
 
 Set `close-pr: false` to add the slop label without closing.
 
-Drafts and bots are skipped. Admins, maintainers, organization members, repo collaborators, and authors with 5 or more commits on the default branch are skipped by default. Change this with `exempt-roles` and `exempt-min-commits`.
+Drafts and bots are skipped. Admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch are skipped by default. Change this with `exempt-roles` and `exempt-min-commits`.
 
 ## Configuration
 
@@ -56,7 +58,7 @@ Drafts and bots are skipped. Admins, maintainers, organization members, repo col
 | `ai-label` | `🤖 toaster` | Label AI-looking code |
 | `slop-label` | `💩 slop` | Label AI copy or author comments |
 | `close-pr` | `true` | Set `false` to add the slop label without closing |
-| `exempt-roles` | `admin,maintainer,member,collaborator` | List roles to skip |
+| `exempt-roles` | `admin,member,collaborator` | List roles to skip |
 | `exempt-min-commits` | `5` | Set the default-branch commit count that exempts an author |
 | `additional-instructions` | empty | Append extra policy to the built-in prompt |
 
