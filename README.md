@@ -118,7 +118,7 @@ jobs:
         with:
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
-          model: gemma4:31b
+          model: deepseek-v4.1-flash:cloud
 ```
 
 Supported providers are `openai`, `azure`, and `anthropic`.
