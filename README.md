@@ -1,7 +1,5 @@
 # Heimdall
 
-Guard your repo against AI slop.
-
 Label AI-generated code. Comment the findings. Close sloppy PRs. Save maintainer time, and sanity.
 
 ## Usage
