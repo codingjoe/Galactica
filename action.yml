@@ -4,7 +4,6 @@ author: codingjoe
 branding:
   icon: shield
   color: purple
-
 inputs:
   model:
     description: Copilot or BYOK model name. Required with api-key.
@@ -35,7 +34,6 @@ inputs:
     default: "5"
   additional-instructions:
     description: Extra policy appended to the built-in prompt.
-
 runs:
   using: composite
   steps:

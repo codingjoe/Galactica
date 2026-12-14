@@ -51,6 +51,7 @@ Do not infer AI use from non-native English, terse comments, or simple code.
 ## Act
 
 1. Comment the verdict and the findings. Keep it short and under 4000 characters.
+
    - Find the previous report: `gh pr view "$PR_NUMBER" --json comments --jq '.comments[] | select(.body | contains("<!-- heimdall:report -->")) | .id'`
    - If an ID is returned, update it: `gh api -X PATCH "repos/$GH_REPO/issues/comments/<id>" -F body=@-` with a quoted heredoc.
    - Otherwise create it: `gh pr comment "$PR_NUMBER" --body-file -` with a quoted heredoc.
@@ -74,11 +75,14 @@ Do not infer AI use from non-native English, terse comments, or simple code.
    ```
 
    Include only the findings that exist. Do not invent evidence.
+
 2. Apply exactly one verdict label. Map the verdict to the human, toaster, or slop label. Replace `$LABEL` with the chosen label value.
+
    - Make sure the label exists: `gh label create "$LABEL" --force`.
    - Read the current labels: `gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name'`.
    - Remove the other two verdict labels when present. Run `gh pr edit "$PR_NUMBER" --remove-label "<label>"` once for each other label that is present.
    - Add the chosen label: `gh pr edit "$PR_NUMBER" --add-label "$LABEL"`.
+
 3. If the verdict is `slop` and close slop pull requests is `true`, close the pull request: `gh pr close "$PR_NUMBER"`.
 
 Do nothing else. Never merge, approve, request changes, push, edit files, or modify another issue or pull request.

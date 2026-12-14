@@ -48,19 +48,19 @@ Drafts and bots are skipped. Admins, organization members, repo collaborators, a
 
 ### Inputs
 
-| Input | Default | Use |
-| --- | --- | --- |
-| `model` | empty | Choose a model. Required with `api-key` |
-| `api-key` | empty | Use your own provider key |
-| `provider` | `openai` | Select `openai`, `azure`, or `anthropic` |
-| `base-url` | empty | Set the provider endpoint. Required with `api-key` |
-| `human-label` | `🧬 human` | Label clean PRs |
-| `ai-label` | `🤖 toaster` | Label AI-looking code |
-| `slop-label` | `💩 slop` | Label AI copy or author comments |
-| `close-pr` | `true` | Set `false` to add the slop label without closing |
-| `exempt-roles` | `admin,member,collaborator` | List roles to skip |
-| `exempt-min-commits` | `5` | Set the default-branch commit count that exempts an author |
-| `additional-instructions` | empty | Append extra policy to the built-in prompt |
+| Input                     | Default                     | Use                                                        |
+| ------------------------- | --------------------------- | ---------------------------------------------------------- |
+| `model`                   | empty                       | Choose a model. Required with `api-key`                    |
+| `api-key`                 | empty                       | Use your own provider key                                  |
+| `provider`                | `openai`                    | Select `openai`, `azure`, or `anthropic`                   |
+| `base-url`                | empty                       | Set the provider endpoint. Required with `api-key`         |
+| `human-label`             | `🧬 human`                  | Label clean PRs                                            |
+| `ai-label`                | `🤖 toaster`                | Label AI-looking code                                      |
+| `slop-label`              | `💩 slop`                   | Label AI copy or author comments                           |
+| `close-pr`                | `true`                      | Set `false` to add the slop label without closing          |
+| `exempt-roles`            | `admin,member,collaborator` | List roles to skip                                         |
+| `exempt-min-commits`      | `5`                         | Set the default-branch commit count that exempts an author |
+| `additional-instructions` | empty                       | Append extra policy to the built-in prompt                 |
 
 ### BYOK
 
