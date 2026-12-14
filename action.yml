@@ -84,14 +84,12 @@ runs:
           -s --no-auto-update --no-ask-user
           --allow-tool='shell(gh pr view:*),shell(gh pr diff:*),shell(gh pr comment:*),shell(gh pr edit:*),shell(gh pr close:*),shell(gh label create:*),shell(gh api:*)'
         )
-        if [[ -n $HEIMDALL_MODEL ]]; then
-          args+=(--model "$HEIMDALL_MODEL")
-        fi
         if [[ -n $HEIMDALL_API_KEY ]]; then
           if [[ -z $HEIMDALL_MODEL || -z $HEIMDALL_BASE_URL ]]; then
             echo "api-key requires model and base-url" >&2
             exit 1
           fi
+          args+=(--model "heimdall/$HEIMDALL_MODEL")
           provider=$(printf '%s' "$HEIMDALL_PROVIDER" | tr '[:upper:]' '[:lower:]')
           case $provider in
             openai|azure|anthropic) ;;
@@ -113,6 +111,8 @@ runs:
             '{providers: [{name: "heimdall", type: $type, baseUrl: $baseUrl, apiKey: $apiKey}], models: [{id: $id, provider: "heimdall"}]}' \
             > "$providers"
           unset HEIMDALL_API_KEY
+        elif [[ -n $HEIMDALL_MODEL ]]; then
+          args+=(--model "$HEIMDALL_MODEL")
         fi
 
         copilot "${args[@]}" -p "$(cat "$prompt")"

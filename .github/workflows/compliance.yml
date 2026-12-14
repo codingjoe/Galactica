@@ -1,0 +1,24 @@
+name: Compliance
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+concurrency:
+  group: compliance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compliance:
+    name: AI guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: codingjoe/heimdall@main
+        with:
+          api-key: ${{ secrets.OLLAMA_API_KEY }}
+          base-url: https://ollama.com/v1
+          model: gemma4:31b
+          exempt-roles: "__none__"
+          exempt-min-commits: "0"
