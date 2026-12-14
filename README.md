@@ -85,9 +85,9 @@ jobs:
     steps:
       - uses: codingjoe/heimdall@v1
         with:
-          api-key: ${{ secrets.OPENAI_API_KEY }}
-          base-url: https://api.openai.com/v1
-          model: gpt-5.2
+          api-key: ${{ secrets.OLLAMA_API_KEY }}
+          base-url: https://ollama.com/v1
+          model: gemma4:31b
 ```
 
-Supported providers are `openai`, `azure`, and `anthropic`.
+Supported providers are `openai`, `azure`, and `anthropic`. Use `openai` for Ollama Cloud.
