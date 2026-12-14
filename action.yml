@@ -26,11 +26,17 @@ inputs:
   close-pr:
     description: Close slop pull requests.
     default: "true"
+  fail-on-ai:
+    description: Fail the step for AI-looking code.
+    default: "false"
+  fail-on-slop:
+    description: Fail the step for AI copy or author comments.
+    default: "false"
   exempt-roles:
-    description: Comma-separated roles to skip.
+    description: Comma-separated roles to skip. Empty disables exemptions.
     default: admin,member,collaborator
   exempt-min-commits:
-    description: Default-branch commit count that exempts an author.
+    description: Default-branch commit count that exempts an author. Empty disables.
     default: "5"
   additional-instructions:
     description: Extra policy appended to the built-in prompt.
@@ -56,13 +62,18 @@ runs:
         HEIMDALL_AI_LABEL: ${{ inputs.ai-label }}
         HEIMDALL_SLOP_LABEL: ${{ inputs.slop-label }}
         HEIMDALL_CLOSE_PR: ${{ inputs.close-pr }}
+        HEIMDALL_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
+        HEIMDALL_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
         HEIMDALL_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
         HEIMDALL_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
         HEIMDALL_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         prompt="$RUNNER_TEMP/heimdall-prompt.md"
         HEIMDALL_CLOSE_PR=$(printf '%s' "$HEIMDALL_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
+        HEIMDALL_FAIL_ON_AI=$(printf '%s' "$HEIMDALL_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
+        HEIMDALL_FAIL_ON_SLOP=$(printf '%s' "$HEIMDALL_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
         HEIMDALL_EXEMPT_ROLES=$(printf '%s' "$HEIMDALL_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
+        HEIMDALL_EXEMPT_MIN_COMMITS=${HEIMDALL_EXEMPT_MIN_COMMITS:-0}
         {
           cat "$GITHUB_ACTION_PATH/prompt.md"
           printf '\n## Runtime values\n\n'
@@ -118,3 +129,74 @@ runs:
         fi
 
         copilot "${args[@]}" -p "$(cat "$prompt")"
+
+        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
+        labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+
+        verdict=unknown
+        if [[ -n $HEIMDALL_SLOP_LABEL ]] && grep -Fxq -- "$HEIMDALL_SLOP_LABEL" <<< "$labels"; then
+          verdict=slop
+        elif [[ -n $HEIMDALL_AI_LABEL ]] && grep -Fxq -- "$HEIMDALL_AI_LABEL" <<< "$labels"; then
+          verdict=ai
+        elif [[ -n $HEIMDALL_HUMAN_LABEL ]] && grep -Fxq -- "$HEIMDALL_HUMAN_LABEL" <<< "$labels"; then
+          verdict=human
+        fi
+
+        if [[ $state == OPEN ]]; then
+          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- heimdall:report -->")) | .id')
+          for comment_id in $comment_ids; do
+            gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"
+            echo "Removed stale report comment $comment_id."
+          done
+        fi
+
+        failure=
+        if [[ $verdict == ai && $HEIMDALL_FAIL_ON_AI == true ]]; then
+          failure=fail-on-ai
+        elif [[ $verdict == slop && $HEIMDALL_FAIL_ON_SLOP == true ]]; then
+          failure=fail-on-slop
+        fi
+
+        if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+          {
+            printf '## Heimdall\n\n'
+            case $verdict in
+              human)
+                printf '**Verdict:** human\n\n'
+                if [[ $state == OPEN ]]; then
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
+                else
+                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_HUMAN_LABEL"
+                fi
+                ;;
+              ai)
+                printf '**Verdict:** ai\n\n'
+                if [[ $state == OPEN ]]; then
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
+                else
+                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_AI_LABEL"
+                fi
+                ;;
+              slop)
+                printf '**Verdict:** slop\n\n'
+                if [[ $state == OPEN ]]; then
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
+                else
+                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_SLOP_LABEL"
+                fi
+                ;;
+              *)
+                printf '**Verdict:** none\n\n'
+                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the step log.\n'
+                ;;
+            esac
+            if [[ -n $failure ]]; then
+              printf '\n**Result:** failed the job due to `%s`.\n' "$failure"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [[ -n $failure ]]; then
+          echo "::error title=Heimdall::Verdict '$verdict' fails the job due to '$failure'."
+          exit 1
+        fi
