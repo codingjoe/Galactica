@@ -41,10 +41,10 @@ The workflow needs no checkout, build step, or PAT. Use `pull_request_target` to
 
 If the repository is public, allow `pull_request_target` for this workflow. Open **Settings → Actions → Policies**, add a policy for `.github/workflows/compliance.yml`, and see [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this step.
 
-Or create the policy with `gh`:
+Or run this in the repository to create the policy with `gh`:
 
 ```bash
-gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
+gh api repos/{owner}/{repo}/actions/policies -X POST --input - <<'JSON'
 {
   "name": "Allow Galactica pull_request_target",
   "enforcement": "active",
