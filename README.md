@@ -4,7 +4,7 @@
 
 **_Frack AI slop. So say we all._**
 
-Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Skinjobs get labeled. Toasters go out the airlock.
+Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Hybrids get labeled. Toasters go out the airlock.
 
 ## Set up Galactica
 
@@ -73,8 +73,8 @@ Open a pull request to test it. Galactica runs on every matching event and write
 Galactica picks one verdict and applies the matching label:
 
 - `human` adds `🧬 human` to clean pull requests. The pull request stays open.
-- `skinjob` adds `🤖 skinjob` to AI-looking code or an inhuman process. The pull request stays open.
-- `toaster` adds `🍞 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
+- `hybrid` adds `🦾 hybrid` to AI-looking code or an inhuman process. The pull request stays open.
+- `toaster` adds `🤖 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
 
 Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
 
@@ -104,8 +104,8 @@ Change the labels:
 ```yaml
 with:
   label-human: "✅ human"
-  label-ai: "🤖 skinjob"
-  label-slop: "🍞 toaster"
+  label-ai: "🦾 hybrid"
+  label-slop: "🤖 toaster"
 ```
 
 By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Exempt only admins:
