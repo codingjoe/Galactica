@@ -116,6 +116,7 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GALACTICA_MODEL: ${{ inputs.model }}
         GALACTICA_API_KEY: ${{ inputs.api-key }}
@@ -139,12 +140,20 @@ runs:
         GALACTICA_FAIL_ON_SLOP=$(printf '%s' "$GALACTICA_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
         GALACTICA_EXEMPT_ROLES=$(printf '%s' "$GALACTICA_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
         GALACTICA_EXEMPT_MIN_COMMITS=${GALACTICA_EXEMPT_MIN_COMMITS:-0}
+        if [[ -n ${AUTHOR_LOGIN:-} ]]; then
+          author_profile=$(gh api "users/$AUTHOR_LOGIN" --jq '{created_at, public_repos, followers, following, public_gists}' 2>/dev/null || printf '{}')
+        else
+          author_profile='{}'
+        fi
         {
           cat "$GITHUB_ACTION_PATH/prompt.md"
           printf '\n## Runtime values\n\n'
           printf -- '- Repository: %s\n' "$GH_REPO"
           printf -- '- Pull request: %s\n' "$PR_NUMBER"
           printf -- '- Default branch: %s\n' "$DEFAULT_BRANCH"
+          printf -- '- Author login: %s\n' "${AUTHOR_LOGIN:-}"
+          printf -- '- Author profile: %s\n' "$author_profile"
+          printf -- '- Current UTC time: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           printf -- '- Human label: %s\n' "$GALACTICA_LABEL_HUMAN"
           printf -- '- Hybrid label: %s\n' "$GALACTICA_LABEL_AI"
           printf -- '- Toaster label: %s\n' "$GALACTICA_LABEL_SLOP"
@@ -164,7 +173,7 @@ runs:
               url: "https://api.githubcopilot.com/mcp/readonly",
               headers: {
                 Authorization: ("Bearer " + env.GH_TOKEN),
-                "X-MCP-Tools": "pull_request_read,issue_read,list_commits"
+                "X-MCP-Tools": "pull_request_read,issue_read,list_commits,search_commits"
               }
             }
           }
