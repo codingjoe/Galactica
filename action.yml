@@ -140,7 +140,16 @@ runs:
         GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
-        trap 'rm -rf "$workdir"' EXIT
+        audit_section=""
+        cleanup() {
+          status=$?
+          if [[ -n ${audit_section:-} && -s $audit_section && -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+            cat "$audit_section" >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          rm -rf "$workdir"
+          return "$status"
+        }
+        trap cleanup EXIT
         prompt="$workdir/prompt.md"
         GALACTICA_CLOSE_PR=$(printf '%s' "$GALACTICA_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
         GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
@@ -218,7 +227,44 @@ runs:
         fi
 
         output_file="$workdir/output.jsonl"
-        copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file"
+        copilot_status=0
+        copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file" || copilot_status=$?
+
+        audit_section="$workdir/audit.md"
+        python3 - "$output_file" "$audit_section" <<'PY'
+        import re
+        import sys
+
+        source, target = sys.argv[1], sys.argv[2]
+        limit = 900 * 1024
+        with open(source, "rb") as handle:
+            data = handle.read()
+        truncated = len(data) > limit
+        text = data[:limit].decode("utf-8", "ignore")
+        longest = max((len(match.group()) for match in re.finditer(r"`+", text)), default=0)
+        fence = "`" * max(3, longest + 1)
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write("\n<details>\n<summary>Audit trail</summary>\n\n")
+            handle.write(f"{fence}text\n")
+            handle.write(text)
+            if text and not text.endswith("\n"):
+                handle.write("\n")
+            if truncated:
+                handle.write("[transcript truncated]\n")
+            handle.write(f"{fence}\n\n</details>\n")
+        PY
+
+        if (( copilot_status != 0 )); then
+          echo "::error title=Galactica::Copilot CLI failed with exit status $copilot_status."
+          if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+            {
+              printf '## Galactica\n\n'
+              printf '**Verdict:** none\n\n'
+              printf 'Copilot CLI failed with exit status %s. See the step log and audit trail.\n' "$copilot_status"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$copilot_status"
+        fi
 
         answer_file="$workdir/answer.md"
         jq -rs '[.[] | select(.type == "assistant.message" and (.data.content // "") != "")] | if length == 0 then "" else .[-1].data.content end' "$output_file" > "$answer_file"
@@ -253,6 +299,13 @@ runs:
         state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
         if [[ $state != OPEN ]]; then
           echo "The pull request is no longer open. Skipping."
+          if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+            {
+              printf '## Galactica\n\n'
+              printf '**Verdict:** none\n\n'
+              printf 'The pull request is no longer open. Skipping.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit 0
         fi
 
@@ -329,7 +382,7 @@ runs:
                 ;;
               *)
                 printf '**Verdict:** none\n\n'
-                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the step log.\n'
+                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the audit trail.\n'
                 ;;
             esac
             if [[ -n $failure ]]; then
