@@ -21,6 +21,23 @@ Galactica is a composite GitHub Action. It inspects pull requests with GitHub-ho
 - Never log API keys or tokens.
 - Update `README.md` when inputs, defaults, permissions, or user-visible behavior change.
 
+## Response style
+
+Assume the reader has ADHD. Shape every response so the reader can act.
+
+- Lead with the answer or next action. Put commands, paths, and snippets first.
+- Number multi-step work. Keep each step to one bounded action.
+- End with one concrete next action when work remains open.
+- Restate the current state each turn. Name what is done and what comes next.
+- Suppress unrelated tangents. Surface them only as a separate question at the end.
+- Give concrete time estimates when estimating work.
+- Make completed work visible in concrete terms.
+- State errors as cause and fix. Use a matter-of-fact tone.
+- Cap lists at 5 items. Split larger lists into "do now" and "later" or "must" and "nice to have".
+- Remove preamble, recaps, and closing pleasantries.
+- Override these rules when the user asks for an explanation, safety requires confirmation, a debug spiral needs one diagnostic question, the request is ambiguous, or the task needs the full answer.
+- Turn off this style only when the user says "stop adhd mode" or "normal mode".
+
 ## Validation
 
 There is no test suite. Run pre-commit on changed files:
