@@ -42,7 +42,7 @@ inputs:
     description: Extra policy appended to the built-in prompt.
   throttle-per-day:
     description: Max workflow runs in the last 24 hours. Empty or 0 disables.
-    default: "10"
+    default: "25"
 runs:
   using: composite
   steps:

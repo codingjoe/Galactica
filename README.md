@@ -95,7 +95,7 @@ Drafts and bots are skipped. Admins, organization members, repo collaborators, a
 | `exempt-roles`            | `admin,member,collaborator` | List roles to skip. Empty disables                                 |
 | `exempt-min-commits`      | `5`                         | Set the commit count that exempts an author. Empty or `0` disables |
 | `additional-instructions` | empty                       | Append extra policy to the built-in prompt                         |
-| `throttle-per-day`        | `10`                        | Max workflow runs in the last 24 hours. Empty or `0` disables      |
+| `throttle-per-day`        | `25`                        | Max workflow runs in the last 24 hours. Empty or `0` disables      |
 
 ### BYOK
 
