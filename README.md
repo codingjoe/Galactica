@@ -78,8 +78,6 @@ Galactica picks one verdict and applies the matching label:
 
 Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
 
-Galactica also checks the author's public profile age, recent activity, and repository connection for signals.
-
 Galactica comments findings only on closed pull requests. A toaster pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
 
 ## Tune the policy
