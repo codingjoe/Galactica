@@ -1,8 +1,8 @@
-# Galactica
-
 ![Galactica and the Colonial Fleet in battle](assets/galactica.jpg)
 
-Frack AI slop. So say we all.
+# Galactica
+
+**_Frack AI slop. So say we all._**
 
 Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Toasters get labeled. Slop goes out the airlock. Comment the findings only on closed pull requests. Save maintainer time and sanity.
 
