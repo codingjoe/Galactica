@@ -39,9 +39,7 @@ jobs:
 
 No checkout. No build step. No PAT. `pull_request_target` is required for fork PRs.
 
-Public repositories must allow `pull_request_target`.
-
-In the repository, open **Settings → Actions → Policies** and create a policy for `.github/workflows/compliance.yml` that allows `pull_request_target`. See [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this.
+Public repositories need a policy that allows `pull_request_target`. Open **Settings → Actions → Policies** and add one for `.github/workflows/compliance.yml`. See [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this step.
 
 Or create it with `gh`:
 
@@ -68,13 +66,13 @@ gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
 JSON
 ```
 
-The `throttle-per-day` input limits runs per day and fails the job when reached. The limit does not apply to exempt roles. Set it to `0` or an empty string to disable the limit. Grant `actions: read` for the limit.
+The `throttle-per-day` input caps runs per day and fails the job when the cap is hit. Exempt roles do not count against it. Set it to `0` or an empty string to disable the cap. Grant `actions: read` to enforce the limit.
 
 GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
 
-Set `close-pr: false` to add the slop label without closing. The verdict then appears in the workflow summary. Set `fail-on-ai` or `fail-on-slop` to fail the workflow for that verdict. The flags work with or without closing.
+Set `close-pr: false` to label slop without closing the PR. The verdict goes to the workflow summary. Set `fail-on-ai` or `fail-on-slop` to fail the workflow for that verdict, with or without closing.
 
-Drafts and bots are skipped. Admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch are skipped by default. Change this with `exempt-roles` and `exempt-min-commits`. Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty string to disable the commit exemption.
+Drafts and bots are skipped. By default, so are admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch. Tune the exemptions with `exempt-roles` and `exempt-min-commits`. Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty string to disable the commit exemption.
 
 ## Configuration
 
@@ -86,9 +84,9 @@ Drafts and bots are skipped. Admins, organization members, repo collaborators, a
 | `api-key`                 | empty                       | Use your own provider key                                          |
 | `provider`                | `openai`                    | Select `openai`, `azure`, or `anthropic`                           |
 | `base-url`                | empty                       | Set the provider endpoint. Required with `api-key`                 |
-| `human-label`             | `🧬 human`                  | Label clean PRs                                                    |
-| `ai-label`                | `🤖 toaster`                | Label AI-looking code                                              |
-| `slop-label`              | `💩 slop`                   | Label AI copy or author comments                                   |
+| `label-human`             | `🧬 human`                  | Label clean PRs                                                    |
+| `label-ai`                | `🤖 toaster`                | Label AI-looking code                                              |
+| `label-slop`              | `💩 slop`                   | Label AI copy or author comments                                   |
 | `close-pr`                | `true`                      | Set `false` to add the slop label without closing                  |
 | `fail-on-ai`              | `false`                     | Fail the workflow for the AI label                                 |
 | `fail-on-slop`            | `false`                     | Fail the workflow for the slop label                               |
