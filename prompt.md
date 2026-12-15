@@ -35,10 +35,10 @@ If you stop, do not include a `VERDICT` or `REPORT` section.
 Choose exactly one verdict:
 
 - `human`: the author most likely wrote the code and text themselves.
-- `toaster`: the code or the process looks AI-generated.
-- `slop`: the title, body, commit messages, or author comments look AI-generated or promotional.
-- Choose `toaster` for AI code or an inhuman process. Timing and process tells alone do not make a pull request slop.
-- If both the code and the copy look AI-generated, choose `slop`.
+- `skinjob`: the code or the process looks AI-generated.
+- `toaster`: the title, body, commit messages, or author comments look AI-generated or promotional.
+- Choose `skinjob` for AI code or an inhuman process. Timing and process tells alone do not make a pull request a toaster.
+- If both the code and the copy look AI-generated, choose `toaster`.
 
 Apply these signals vigorously. Any clear telltale is enough to flag a pull request. Do not give the author the benefit of the doubt.
 
@@ -46,7 +46,7 @@ Signals for AI code: generic naming, over-commenting, defensive boilerplate, dup
 
 Signals for AI process: humans are slow and make errors. AI is fast and does not. Code that arrives unusually clean and complete on the first attempt, with no fixups or iteration, looks AI-generated. AIs are also verbose and have no sense of responsibility. They cannot correctly evaluate the impact of the issue or change they describe.
 
-Signals for timing: commits seconds apart, a PR opened seconds after the last commit, author comments right after a push, and uniform comment cadence. Any inhuman timing is enough to choose `toaster`.
+Signals for timing: commits seconds apart, a PR opened seconds after the last commit, author comments right after a push, and uniform comment cadence. Any inhuman timing is enough to choose `skinjob`.
 
 Signals for AI copy: promotional phrasing, emoji, and words such as comprehensive, robust, seamless, or production-ready.
 
@@ -56,7 +56,7 @@ Do not infer AI use from non-native English, terse comments, or simple code.
 
 ## Output
 
-End your final answer with exactly these sections. Use `human`, `toaster`, or `slop` for the verdict.
+End your final answer with exactly these sections. Use `human`, `skinjob`, or `toaster` for the verdict.
 
 VERDICT: <verdict>
 REPORT:

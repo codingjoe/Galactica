@@ -1,5 +1,5 @@
 name: Galactica
-description: Label human, toaster, or slop pull requests.
+description: Label human, skinjob, or toaster pull requests.
 author: codingjoe
 branding:
   icon: shield
@@ -19,12 +19,12 @@ inputs:
     default: "🧬 human"
   label-ai:
     description: Label AI-looking code or process.
-    default: "🤖 toaster"
+    default: "🤖 skinjob"
   label-slop:
     description: Label AI copy or author comments.
-    default: "💩 slop"
+    default: "🍞 toaster"
   close-pr:
-    description: Close slop pull requests.
+    description: Close toaster pull requests.
     default: "true"
   fail-on-ai:
     description: Fail the step for AI-looking code.
@@ -156,7 +156,7 @@ runs:
           printf -- '- Human label: %s\n' "$GALACTICA_LABEL_HUMAN"
           printf -- '- Toaster label: %s\n' "$GALACTICA_LABEL_AI"
           printf -- '- Slop label: %s\n' "$GALACTICA_LABEL_SLOP"
-          printf -- '- Close slop pull requests: %s\n' "$GALACTICA_CLOSE_PR"
+          printf -- '- Close toaster pull requests: %s\n' "$GALACTICA_CLOSE_PR"
           printf -- '- Exempt roles: %s\n' "$GALACTICA_EXEMPT_ROLES"
           printf -- '- Exempt minimum commits: %s\n' "$GALACTICA_EXEMPT_MIN_COMMITS"
           if [[ -n $GALACTICA_ADDITIONAL_INSTRUCTIONS ]]; then
@@ -237,8 +237,8 @@ runs:
         jq -rs '[.[] | select(.type == "assistant.message" and (.data.content // "") != "")] | if length == 0 then "" else .[-1].data.content end' "$output_file" > "$answer_file"
 
         verdict=""
-        if grep -Eq '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file"; then
-          verdict=$(grep -E '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file" | tail -n 1 | awk '{print $2}')
+        if grep -Eq '^VERDICT: (human|skinjob|toaster)[[:space:]]*$' "$answer_file"; then
+          verdict=$(grep -E '^VERDICT: (human|skinjob|toaster)[[:space:]]*$' "$answer_file" | tail -n 1 | awk '{print $2}')
         fi
 
         report_file="$workdir/report.md"
@@ -289,8 +289,8 @@ runs:
         closed=false
         case $verdict in
           human) label=$GALACTICA_LABEL_HUMAN ;;
-          toaster) label=$GALACTICA_LABEL_AI ;;
-          slop) label=$GALACTICA_LABEL_SLOP ;;
+          skinjob) label=$GALACTICA_LABEL_AI ;;
+          toaster) label=$GALACTICA_LABEL_SLOP ;;
         esac
 
         if [[ -n $verdict && -n $label ]]; then
@@ -304,7 +304,7 @@ runs:
           gh pr edit "$PR_NUMBER" --add-label "$label"
         fi
 
-        if [[ $verdict == slop && $GALACTICA_CLOSE_PR == true ]]; then
+        if [[ $verdict == toaster && $GALACTICA_CLOSE_PR == true ]]; then
           if gh pr close "$PR_NUMBER"; then
             closed=true
           else
@@ -329,9 +329,9 @@ runs:
           done
         fi
 
-        if [[ $verdict == toaster && $GALACTICA_FAIL_ON_AI == true ]]; then
+        if [[ $verdict == skinjob && $GALACTICA_FAIL_ON_AI == true ]]; then
           failure=fail-on-ai
-        elif [[ $verdict == slop && $GALACTICA_FAIL_ON_SLOP == true ]]; then
+        elif [[ $verdict == toaster && $GALACTICA_FAIL_ON_SLOP == true ]]; then
           failure=fail-on-slop
         fi
 
@@ -343,12 +343,12 @@ runs:
                 printf '**Verdict:** human\n\n'
                 printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_LABEL_HUMAN"
                 ;;
-              toaster)
-                printf '**Verdict:** ai\n\n'
+              skinjob)
+                printf '**Verdict:** skinjob\n\n'
                 printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_LABEL_AI"
                 ;;
-              slop)
-                printf '**Verdict:** slop\n\n'
+              toaster)
+                printf '**Verdict:** toaster\n\n'
                 if [[ $closed == true ]]; then
                   printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$GALACTICA_LABEL_SLOP"
                 else
