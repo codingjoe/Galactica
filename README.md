@@ -4,7 +4,7 @@
 
 **_Frack AI slop. So say we all._**
 
-Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Toasters get labeled. Slop goes out the airlock.
+Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Hybrids get the side-eye. Toasters go out the airlock.
 
 ## Set up Galactica
 
@@ -73,18 +73,18 @@ Open a pull request to test it. Galactica runs on every matching event and write
 Galactica picks one verdict and applies the matching label:
 
 - `human` adds `🧬 human` to clean pull requests. The pull request stays open.
-- `toaster` adds `🤖 toaster` to AI-looking code. The pull request stays open.
-- `slop` adds `💩 slop` to AI copy or author comments. By default, Galactica closes the pull request.
+- `hybrid` adds `🦾 hybrid` to AI-looking code or an inhuman process. The pull request stays open.
+- `toaster` adds `🤖 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
 
 Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
 
-Galactica comments findings only on closed pull requests. A slop pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
+Galactica comments findings only on closed pull requests. A toaster pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
 
 ## Tune the policy
 
 Set inputs under `with:` in your workflow.
 
-Keep slop pull requests open but still label them:
+Keep toaster pull requests open but still label them:
 
 ```yaml
 with:
@@ -104,8 +104,8 @@ Change the labels:
 ```yaml
 with:
   label-human: "✅ human"
-  label-ai: "🤖 toaster"
-  label-slop: "💩 slop"
+  label-ai: "🦾 hybrid"
+  label-slop: "🤖 toaster"
 ```
 
 By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Exempt only admins:
@@ -124,7 +124,7 @@ with:
   exempt-min-commits: "10"
 ```
 
-Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. Exempt roles do not count against the cap. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
+Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
 
 ```yaml
 with:
