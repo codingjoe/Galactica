@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
       pull-requests: write
       issues: write
       copilot-requests: write
@@ -65,7 +66,9 @@ gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
 JSON
 ```
 
-Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with `gh`, applies one label, and closes slop pull requests. It comments the verdict and evidence only after closing. For every other verdict, the action writes the verdict to the workflow summary. There is no data collector and no JSON parsing.
+Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with the read-only public GitHub MCP server and returns a verdict and report. The action applies one label, closes slop pull requests, and posts the report. It comments the verdict and evidence only after closing. For every other verdict, the action writes the verdict to the workflow summary. The model gets only read-only GitHub MCP tools. Shell, file, web, and write tools are disabled. The action applies labels, close, and report comments only to the target pull request.
+
+Heimdall counts runs of this workflow in the last 24 hours through the GitHub Actions API. It skips the model when the count reaches `throttle-per-day`. The default is `10`. Set it to `0` or an empty string to disable the check. This needs the `actions: read` permission. If the API call fails, the action fails.
 
 GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
 
@@ -92,6 +95,7 @@ Drafts and bots are skipped. Admins, organization members, repo collaborators, a
 | `exempt-roles`            | `admin,member,collaborator` | List roles to skip. Empty disables                                 |
 | `exempt-min-commits`      | `5`                         | Set the commit count that exempts an author. Empty or `0` disables |
 | `additional-instructions` | empty                       | Append extra policy to the built-in prompt                         |
+| `throttle-per-day`        | `10`                        | Max workflow runs in the last 24 hours. Empty or `0` disables      |
 
 ### BYOK
 
@@ -111,6 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pull-requests: write
       issues: write
     steps:
@@ -118,7 +123,7 @@ jobs:
         with:
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
-          model: deepseek-v4.1-flash:cloud
+          model: mimo-v2.6-flash:cloud
 ```
 
 Supported providers are `openai`, `azure`, and `anthropic`.

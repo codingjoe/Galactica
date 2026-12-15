@@ -40,13 +40,76 @@ inputs:
     default: "5"
   additional-instructions:
     description: Extra policy appended to the built-in prompt.
+  throttle-per-day:
+    description: Max workflow runs in the last 24 hours. Empty or 0 disables.
+    default: "10"
 runs:
   using: composite
   steps:
+    - name: Throttle
+      id: throttle
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        RUN_ID: ${{ github.run_id }}
+        HEIMDALL_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
+      run: |
+        set -euo pipefail
+
+        limit=${HEIMDALL_THROTTLE_PER_DAY:-0}
+        if [[ ! $limit =~ ^[0-9]+$ ]]; then
+          echo "::error title=Heimdall::throttle-per-day must be a non-negative integer."
+          exit 1
+        fi
+        if (( 10#$limit == 0 )); then
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        workflow_path=${WORKFLOW_REF%@*}
+        workflow_path=${workflow_path#*/}
+        workflow_path=${workflow_path#*/}
+        if [[ -z $workflow_path ]]; then
+          echo "::error title=Heimdall::Cannot determine the workflow path for throttling."
+          exit 1
+        fi
+
+        cutoff=$(python3 -c '
+        import datetime
+        now = datetime.datetime.now(datetime.timezone.utc)
+        print((now - datetime.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        ')
+        if ! runs=$(gh api --paginate -X GET "repos/$GH_REPO/actions/runs" \
+          -f created=">=$cutoff" -f per_page=100 \
+          --jq '.workflow_runs[] | [.id, .path] | @tsv'); then
+          echo "::error title=Heimdall::Throttle check failed. Give the job the 'actions: read' permission."
+          exit 1
+        fi
+        count=$(awk -F '\t' -v path="$workflow_path" -v run="$RUN_ID" '
+          $2 == path && $1 != run { total++ }
+          END { print total + 0 }
+        ' <<<"$runs")
+
+        if (( count >= 10#$limit )); then
+          echo "should_run=false" >> "$GITHUB_OUTPUT"
+          echo "Skipping analysis: throttled at $limit runs per day."
+          {
+            printf '## Heimdall\n\n'
+            printf '**Verdict:** none\n\n'
+            printf 'Skipped: throttled at %s runs per day.\n' "$limit"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        else
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+        fi
     - name: Install Copilot CLI
+      if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
     - name: Heimdall
+      if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -68,7 +131,9 @@ runs:
         HEIMDALL_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
         HEIMDALL_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
-        prompt="$RUNNER_TEMP/heimdall-prompt.md"
+        workdir=$(mktemp -d "$RUNNER_TEMP/heimdall.XXXXXX")
+        trap 'rm -rf "$workdir"' EXIT
+        prompt="$workdir/prompt.md"
         HEIMDALL_CLOSE_PR=$(printf '%s' "$HEIMDALL_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
         HEIMDALL_FAIL_ON_AI=$(printf '%s' "$HEIMDALL_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
         HEIMDALL_FAIL_ON_SLOP=$(printf '%s' "$HEIMDALL_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
@@ -91,11 +156,28 @@ runs:
           fi
         } > "$prompt"
 
+        mcp_config="$workdir/mcp.json"
+        jq -n '{
+          mcpServers: {
+            github: {
+              type: "http",
+              url: "https://api.githubcopilot.com/mcp/readonly",
+              headers: {
+                Authorization: ("Bearer " + env.GH_TOKEN),
+                "X-MCP-Tools": "pull_request_read,issue_read,list_commits"
+              }
+            }
+          }
+        }' > "$mcp_config"
+        chmod 600 "$mcp_config"
+
         args=(
-          -s --no-auto-update --no-ask-user
-          --allow-tool='shell(gh:*)'
-          --allow-url='https://api.github.com'
-          --allow-url='https://github.com'
+          --output-format json --no-auto-update --no-ask-user
+          --additional-mcp-config "@$mcp_config"
+          --disable-builtin-mcps
+          --available-tools=github
+          --allow-tool=github
+          --excluded-tools='lexical_code_search'
         )
         if [[ -n $HEIMDALL_API_KEY ]]; then
           if [[ -z $HEIMDALL_MODEL || -z $HEIMDALL_BASE_URL ]]; then
@@ -111,11 +193,7 @@ runs:
               exit 1
               ;;
           esac
-          providers=$(mktemp "$RUNNER_TEMP/heimdall-providers.XXXXXX")
-          chmod 600 "$providers"
-          export COPILOT_PROVIDERS_CONFIG="$providers"
-          export COPILOT_OFFLINE=true
-          trap 'rm -f "$providers"' EXIT
+          providers="$workdir/providers.json"
           jq -n \
             --arg type "$provider" \
             --arg baseUrl "$HEIMDALL_BASE_URL" \
@@ -123,35 +201,99 @@ runs:
             --arg id "$HEIMDALL_MODEL" \
             '{providers: [{name: "heimdall", type: $type, baseUrl: $baseUrl, apiKey: $apiKey}], models: [{id: $id, provider: "heimdall"}]}' \
             > "$providers"
+          chmod 600 "$providers"
+          export COPILOT_PROVIDERS_CONFIG="$providers"
+          export COPILOT_OFFLINE=true
           unset HEIMDALL_API_KEY
         elif [[ -n $HEIMDALL_MODEL ]]; then
           args+=(--model "$HEIMDALL_MODEL")
         fi
 
-        copilot "${args[@]}" -p "$(cat "$prompt")"
+        output_file="$workdir/output.jsonl"
+        copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file"
 
-        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
-        labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+        answer_file="$workdir/answer.md"
+        jq -rs '[.[] | select(.type == "assistant.message" and (.data.content // "") != "")] | if length == 0 then "" else .[-1].data.content end' "$output_file" > "$answer_file"
 
-        verdict=unknown
-        if [[ -n $HEIMDALL_SLOP_LABEL ]] && grep -Fxq -- "$HEIMDALL_SLOP_LABEL" <<< "$labels"; then
-          verdict=slop
-        elif [[ -n $HEIMDALL_AI_LABEL ]] && grep -Fxq -- "$HEIMDALL_AI_LABEL" <<< "$labels"; then
-          verdict=ai
-        elif [[ -n $HEIMDALL_HUMAN_LABEL ]] && grep -Fxq -- "$HEIMDALL_HUMAN_LABEL" <<< "$labels"; then
-          verdict=human
+        verdict=""
+        if grep -Eq '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file"; then
+          verdict=$(grep -E '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file" | tail -n 1 | awk '{print $2}')
         fi
 
-        if [[ $state == OPEN ]]; then
-          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- heimdall:report -->")) | .id')
+        report_file="$workdir/report.md"
+        awk '
+          /^REPORT:/ {
+            found = 1
+            sub(/^REPORT:[[:space:]]*/, "")
+            if (length($0) > 0) print
+            next
+          }
+          found { print }
+        ' "$answer_file" > "$report_file" || true
+        if [[ ! -s $report_file ]]; then
+          {
+            printf '<!-- heimdall:report -->\n'
+            printf '## Heimdall\n\n'
+            printf '**Verdict:** %s\n' "${verdict:-none}"
+          } > "$report_file"
+        fi
+        if ! grep -q '<!-- heimdall:report -->' "$report_file"; then
+          { printf '<!-- heimdall:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
+          mv "$report_file.tmp" "$report_file"
+        fi
+
+        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
+        if [[ $state != OPEN ]]; then
+          echo "The pull request is no longer open. Skipping."
+          exit 0
+        fi
+
+        label=""
+        failure=""
+        closed=false
+        case $verdict in
+          human) label=$HEIMDALL_HUMAN_LABEL ;;
+          toaster) label=$HEIMDALL_AI_LABEL ;;
+          slop) label=$HEIMDALL_SLOP_LABEL ;;
+        esac
+
+        if [[ -n $verdict && -n $label ]]; then
+          gh label create "$label" --force
+          labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+          for other in "$HEIMDALL_HUMAN_LABEL" "$HEIMDALL_AI_LABEL" "$HEIMDALL_SLOP_LABEL"; do
+            if [[ -n $other && $other != "$label" ]] && grep -Fxq -- "$other" <<< "$labels"; then
+              gh pr edit "$PR_NUMBER" --remove-label "$other"
+            fi
+          done
+          gh pr edit "$PR_NUMBER" --add-label "$label"
+        fi
+
+        if [[ $verdict == slop && $HEIMDALL_CLOSE_PR == true ]]; then
+          if gh pr close "$PR_NUMBER"; then
+            closed=true
+          else
+            echo "::warning title=Heimdall::Could not close the pull request. The report will not be posted."
+          fi
+        fi
+
+        if [[ $closed == true ]]; then
+          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id' | awk 'NR == 1')
+          if [[ -n $comment_id ]]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$(cat "$report_file")"
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$report_file"
+          fi
+        else
+          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id')
           for comment_id in $comment_ids; do
             gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"
             echo "Removed stale report comment $comment_id."
           done
         fi
 
-        failure=
-        if [[ $verdict == ai && $HEIMDALL_FAIL_ON_AI == true ]]; then
+        if [[ $verdict == toaster && $HEIMDALL_FAIL_ON_AI == true ]]; then
           failure=fail-on-ai
         elif [[ $verdict == slop && $HEIMDALL_FAIL_ON_SLOP == true ]]; then
           failure=fail-on-slop
@@ -163,26 +305,18 @@ runs:
             case $verdict in
               human)
                 printf '**Verdict:** human\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
-                else
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_HUMAN_LABEL"
-                fi
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
                 ;;
-              ai)
+              toaster)
                 printf '**Verdict:** ai\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
-                else
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_AI_LABEL"
-                fi
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
                 ;;
               slop)
                 printf '**Verdict:** slop\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
-                else
+                if [[ $closed == true ]]; then
                   printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_SLOP_LABEL"
+                else
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
                 fi
                 ;;
               *)
