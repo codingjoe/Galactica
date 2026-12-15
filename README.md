@@ -4,9 +4,9 @@
 
 **_Frack AI slop. So say we all._**
 
-Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Toasters get labeled. Slop goes out the airlock. Comment the findings only on closed pull requests. Save maintainer time and sanity.
+Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Toasters get labeled. Slop goes out the airlock.
 
-## Usage
+## Set up Galactica
 
 Add one workflow to your repository:
 
@@ -37,14 +37,14 @@ jobs:
       - uses: codingjoe/Galactica@main
 ```
 
-No checkout. No build step. No PAT. `pull_request_target` is required for fork PRs.
+The workflow needs no checkout, build step, or PAT. Use `pull_request_target` to inspect fork pull requests.
 
-Public repositories need a policy that allows `pull_request_target`. Open **Settings → Actions → Policies** and add one for `.github/workflows/compliance.yml`. See [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this step.
+If the repository is public, allow `pull_request_target` for this workflow. Open **Settings → Actions → Policies**, add a policy for `.github/workflows/compliance.yml`, and see [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this step.
 
-Or create it with `gh`:
+Or run this in the repository to create the policy with `gh`:
 
 ```bash
-gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
+gh api repos/{owner}/{repo}/actions/policies -X POST --input - <<'JSON'
 {
   "name": "Allow Galactica pull_request_target",
   "enforcement": "active",
@@ -66,38 +66,83 @@ gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
 JSON
 ```
 
-The `throttle-per-day` input caps runs per day and fails the job when the cap is hit. Exempt roles do not count against it. Set it to `0` or an empty string to disable the cap. Grant `actions: read` to enforce the limit.
+Open a pull request to test it. Galactica runs on every matching event and writes the verdict to the workflow summary.
 
-GitHub-hosted Copilot is the default. To use your own model key, see [BYOK](#byok).
+## Read the result
 
-Set `close-pr: false` to label slop without closing the PR. The verdict goes to the workflow summary. Set `fail-on-ai` or `fail-on-slop` to fail the workflow for that verdict, with or without closing.
+Galactica picks one verdict and applies the matching label:
 
-Drafts and bots are skipped. By default, so are admins, organization members, repo collaborators, and authors with 5 or more commits on the default branch. Tune the exemptions with `exempt-roles` and `exempt-min-commits`. Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty string to disable the commit exemption.
+- `human` adds `🧬 human` to clean pull requests. The pull request stays open.
+- `toaster` adds `🤖 toaster` to AI-looking code. The pull request stays open.
+- `slop` adds `💩 slop` to AI copy or author comments. By default, Galactica closes the pull request.
 
-## Configuration
+Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
 
-### Inputs
+Galactica comments findings only on closed pull requests. A slop pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
 
-| Input                     | Default                     | Use                                                                |
-| ------------------------- | --------------------------- | ------------------------------------------------------------------ |
-| `model`                   | empty                       | Choose a model. Required with `api-key`                            |
-| `api-key`                 | empty                       | Use your own provider key                                          |
-| `provider`                | `openai`                    | Select `openai`, `azure`, or `anthropic`                           |
-| `base-url`                | empty                       | Set the provider endpoint. Required with `api-key`                 |
-| `label-human`             | `🧬 human`                  | Label clean PRs                                                    |
-| `label-ai`                | `🤖 toaster`                | Label AI-looking code                                              |
-| `label-slop`              | `💩 slop`                   | Label AI copy or author comments                                   |
-| `close-pr`                | `true`                      | Set `false` to add the slop label without closing                  |
-| `fail-on-ai`              | `false`                     | Fail the workflow for the AI label                                 |
-| `fail-on-slop`            | `false`                     | Fail the workflow for the slop label                               |
-| `exempt-roles`            | `admin,member,collaborator` | List roles to skip. Empty disables                                 |
-| `exempt-min-commits`      | `5`                         | Set the commit count that exempts an author. Empty or `0` disables |
-| `additional-instructions` | empty                       | Append extra policy to the built-in prompt                         |
-| `throttle-per-day`        | `25`                        | Max workflow runs in the last 24 hours. Empty or `0` disables      |
+## Tune the policy
 
-### BYOK
+Set inputs under `with:` in your workflow.
 
-Use your own provider key:
+Keep slop pull requests open but still label them:
+
+```yaml
+with:
+  close-pr: false
+```
+
+Fail the job for a verdict. Both flags default to `false`:
+
+```yaml
+with:
+  fail-on-ai: true
+  fail-on-slop: true
+```
+
+Change the labels:
+
+```yaml
+with:
+  label-human: "✅ human"
+  label-ai: "🤖 toaster"
+  label-slop: "💩 slop"
+```
+
+By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Exempt only admins:
+
+```yaml
+with:
+  exempt-roles: "admin"
+```
+
+Set `exempt-roles` to an empty string to disable role exemptions.
+
+Change the default-branch commit threshold. Set `0` or an empty value to disable it:
+
+```yaml
+with:
+  exempt-min-commits: "10"
+```
+
+Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. Exempt roles do not count against the cap. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
+
+```yaml
+with:
+  throttle-per-day: "10"
+```
+
+Append repository rules to the built-in prompt:
+
+```yaml
+with:
+  additional-instructions: |
+    Treat documentation-only changes as human.
+    Do not use vendored files as evidence.
+```
+
+## Use your own model
+
+GitHub-hosted Copilot is the default. To use your own provider key, set `api-key`, `base-url`, and `model`. Pick `openai`, `azure`, or `anthropic` for `provider`. The default provider is `openai`. To choose a different GitHub-hosted Copilot model, set `model` without `api-key`.
 
 ```yaml
 # .github/workflows/compliance.yml
@@ -123,5 +168,3 @@ jobs:
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud
 ```
-
-Supported providers are `openai`, `azure`, and `anthropic`.
