@@ -216,12 +216,20 @@ runs:
         jq -rs '[.[] | select(.type == "assistant.message" and (.data.content // "") != "")] | if length == 0 then "" else .[-1].data.content end' "$output_file" > "$answer_file"
 
         verdict=""
-        if grep -Eq '^VERDICT: (human|toaster|slop)$' "$answer_file"; then
-          verdict=$(grep -E '^VERDICT: (human|toaster|slop)$' "$answer_file" | tail -n 1 | awk '{print $2}')
+        if grep -Eq '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file"; then
+          verdict=$(grep -E '^VERDICT: (human|toaster|slop)[[:space:]]*$' "$answer_file" | tail -n 1 | awk '{print $2}')
         fi
 
         report_file="$workdir/report.md"
-        awk '/^REPORT:[[:space:]]*$/{found=1; next} found' "$answer_file" > "$report_file" || true
+        awk '
+          /^REPORT:/ {
+            found = 1
+            sub(/^REPORT:[[:space:]]*/, "")
+            if (length($0) > 0) print
+            next
+          }
+          found { print }
+        ' "$answer_file" > "$report_file" || true
         if [[ ! -s $report_file ]]; then
           {
             printf '<!-- heimdall:report -->\n'
