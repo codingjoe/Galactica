@@ -14,13 +14,13 @@ inputs:
     default: openai
   base-url:
     description: Provider API endpoint. Required with api-key.
-  human-label:
+  label-human:
     description: Label clean pull requests.
     default: "🧬 human"
-  ai-label:
+  label-ai:
     description: Label AI-looking code.
     default: "🤖 toaster"
-  slop-label:
+  label-slop:
     description: Label AI copy or author comments.
     default: "💩 slop"
   close-pr:
@@ -129,9 +129,9 @@ runs:
         GALACTICA_API_KEY: ${{ inputs.api-key }}
         GALACTICA_PROVIDER: ${{ inputs.provider }}
         GALACTICA_BASE_URL: ${{ inputs.base-url }}
-        GALACTICA_HUMAN_LABEL: ${{ inputs.human-label }}
-        GALACTICA_AI_LABEL: ${{ inputs.ai-label }}
-        GALACTICA_SLOP_LABEL: ${{ inputs.slop-label }}
+        GALACTICA_LABEL_HUMAN: ${{ inputs.label-human }}
+        GALACTICA_LABEL_AI: ${{ inputs.label-ai }}
+        GALACTICA_LABEL_SLOP: ${{ inputs.label-slop }}
         GALACTICA_CLOSE_PR: ${{ inputs.close-pr }}
         GALACTICA_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
         GALACTICA_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
@@ -153,9 +153,9 @@ runs:
           printf -- '- Repository: %s\n' "$GH_REPO"
           printf -- '- Pull request: %s\n' "$PR_NUMBER"
           printf -- '- Default branch: %s\n' "$DEFAULT_BRANCH"
-          printf -- '- Human label: %s\n' "$GALACTICA_HUMAN_LABEL"
-          printf -- '- Toaster label: %s\n' "$GALACTICA_AI_LABEL"
-          printf -- '- Slop label: %s\n' "$GALACTICA_SLOP_LABEL"
+          printf -- '- Human label: %s\n' "$GALACTICA_LABEL_HUMAN"
+          printf -- '- Toaster label: %s\n' "$GALACTICA_LABEL_AI"
+          printf -- '- Slop label: %s\n' "$GALACTICA_LABEL_SLOP"
           printf -- '- Close slop pull requests: %s\n' "$GALACTICA_CLOSE_PR"
           printf -- '- Exempt roles: %s\n' "$GALACTICA_EXEMPT_ROLES"
           printf -- '- Exempt minimum commits: %s\n' "$GALACTICA_EXEMPT_MIN_COMMITS"
@@ -260,15 +260,15 @@ runs:
         failure=""
         closed=false
         case $verdict in
-          human) label=$GALACTICA_HUMAN_LABEL ;;
-          toaster) label=$GALACTICA_AI_LABEL ;;
-          slop) label=$GALACTICA_SLOP_LABEL ;;
+          human) label=$GALACTICA_LABEL_HUMAN ;;
+          toaster) label=$GALACTICA_LABEL_AI ;;
+          slop) label=$GALACTICA_LABEL_SLOP ;;
         esac
 
         if [[ -n $verdict && -n $label ]]; then
           gh label create "$label" --force
           labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
-          for other in "$GALACTICA_HUMAN_LABEL" "$GALACTICA_AI_LABEL" "$GALACTICA_SLOP_LABEL"; do
+          for other in "$GALACTICA_LABEL_HUMAN" "$GALACTICA_LABEL_AI" "$GALACTICA_LABEL_SLOP"; do
             if [[ -n $other && $other != "$label" ]] && grep -Fxq -- "$other" <<< "$labels"; then
               gh pr edit "$PR_NUMBER" --remove-label "$other"
             fi
@@ -313,18 +313,18 @@ runs:
             case $verdict in
               human)
                 printf '**Verdict:** human\n\n'
-                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_HUMAN_LABEL"
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_LABEL_HUMAN"
                 ;;
               toaster)
                 printf '**Verdict:** ai\n\n'
-                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_AI_LABEL"
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_LABEL_AI"
                 ;;
               slop)
                 printf '**Verdict:** slop\n\n'
                 if [[ $closed == true ]]; then
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$GALACTICA_SLOP_LABEL"
+                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$GALACTICA_LABEL_SLOP"
                 else
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_SLOP_LABEL"
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_LABEL_SLOP"
                 fi
                 ;;
               *)
