@@ -4,7 +4,7 @@
 
 **_Frack AI slop. So say we all._**
 
-Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Hybrids get labeled. Toasters go out the airlock.
+Battlestar Galactica guards humanity against the Cylon invasion. Humans pass. Hybrids get the side-eye. Toasters go out the airlock.
 
 ## Set up Galactica
 
