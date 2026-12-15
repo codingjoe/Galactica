@@ -56,6 +56,8 @@ runs:
         WORKFLOW_REF: ${{ github.workflow_ref }}
         RUN_ID: ${{ github.run_id }}
         GALACTICA_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
+        GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
+        AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
       run: |
         set -euo pipefail
 
@@ -65,7 +67,17 @@ runs:
           exit 1
         fi
         if (( 10#$limit == 0 )); then
-          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        exempt_roles=$(printf '%s' "${GALACTICA_EXEMPT_ROLES:-}" | tr '[:upper:]' '[:lower:]')
+        role=""
+        case ${AUTHOR_ASSOCIATION:-} in
+          OWNER) role=admin ;;
+          MEMBER) role=member ;;
+          COLLABORATOR) role=collaborator ;;
+        esac
+        if [[ -n $role && ",$exempt_roles," == *",$role,"* ]]; then
           exit 0
         fi
 
@@ -94,22 +106,18 @@ runs:
         ' <<<"$runs")
 
         if (( count >= 10#$limit )); then
-          echo "should_run=false" >> "$GITHUB_OUTPUT"
-          echo "Skipping analysis: throttled at $limit runs per day."
+          echo "::error title=Galactica::Daily throttle reached ($count runs in the last 24 hours, limit $limit)."
           {
             printf '## Galactica\n\n'
             printf '**Verdict:** none\n\n'
-            printf 'Skipped: throttled at %s runs per day.\n' "$limit"
+            printf 'Failed: throttled at %s runs per day.\n' "$limit"
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-        else
-          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 1
         fi
     - name: Install Copilot CLI
-      if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
     - name: Galactica
-      if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
