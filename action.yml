@@ -232,26 +232,85 @@ runs:
 
         audit_section="$workdir/audit.md"
         python3 - "$output_file" "$audit_section" <<'PY'
+        import json
         import re
         import sys
 
         source, target = sys.argv[1], sys.argv[2]
         limit = 900 * 1024
+
         with open(source, "rb") as handle:
             data = handle.read()
         truncated = len(data) > limit
         text = data[:limit].decode("utf-8", "ignore")
-        longest = max((len(match.group()) for match in re.finditer(r"`+", text)), default=0)
-        fence = "`" * max(3, longest + 1)
+
+        def fence_for(value):
+            longest = max((len(match.group()) for match in re.finditer(r"`+", value)), default=0)
+            return "`" * max(3, longest + 1)
+
+        def excerpt(value, size=2000):
+            if not isinstance(value, str):
+                value = json.dumps(value, ensure_ascii=False, indent=2)
+            if len(value) <= size:
+                return value
+            return value[:size] + "\n[truncated]"
+
+        sections = []
+        used = 0
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            kind = event.get("type")
+            payload = event.get("data") or {}
+            if not isinstance(payload, dict):
+                continue
+            if kind == "assistant.message":
+                reasoning = (payload.get("reasoningText") or "").strip()
+                content = (payload.get("content") or "").strip()
+                if reasoning:
+                    sections.append("**Reasoning**\n\n" + reasoning)
+                if content:
+                    sections.append("**Message**\n\n" + content)
+                for request in payload.get("toolRequests") or []:
+                    name = request.get("name") or "tool"
+                    arguments = request.get("arguments")
+                    if isinstance(arguments, str):
+                        try:
+                            arguments = json.dumps(json.loads(arguments), ensure_ascii=False, indent=2)
+                        except json.JSONDecodeError:
+                            pass
+                    arguments = excerpt(arguments)
+                    fence = fence_for(arguments)
+                    sections.append(f"**Tool call:** `{name}`\n\n{fence}text\n{arguments}\n{fence}")
+            elif kind == "tool.execution_complete":
+                result = payload.get("result") or {}
+                content = result.get("content") if isinstance(result, dict) else None
+                if not content:
+                    continue
+                label = "error" if payload.get("success") is False else "result"
+                content = excerpt(content)
+                fence = fence_for(content)
+                sections.append(f"**Tool {label}**\n\n{fence}text\n{content}\n{fence}")
+
+        body = []
+        for section in sections:
+            if used + len(section) + 2 > limit:
+                truncated = True
+                break
+            body.append(section)
+            used += len(section) + 2
+
         with open(target, "w", encoding="utf-8") as handle:
             handle.write("\n<details>\n<summary>Audit trail</summary>\n\n")
-            handle.write(f"{fence}text\n")
-            handle.write(text)
-            if text and not text.endswith("\n"):
-                handle.write("\n")
+            handle.write("\n\n".join(body) if body else "_No transcript entries._")
             if truncated:
-                handle.write("[transcript truncated]\n")
-            handle.write(f"{fence}\n\n</details>\n")
+                handle.write("\n\n[transcript truncated]")
+            handle.write("\n\n</details>\n")
         PY
 
         if (( copilot_status != 0 )); then
@@ -295,6 +354,14 @@ runs:
           { printf '<!-- galactica:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
           mv "$report_file.tmp" "$report_file"
         fi
+
+        reason_file="$workdir/reason.md"
+        awk '
+          /<!-- galactica:report -->/ { next }
+          /^## Galactica[[:space:]]*$/ { next }
+          /^\*\*Verdict:\*\*/ { next }
+          { print }
+        ' "$report_file" | sed '/./,$!d' > "$reason_file"
 
         state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
         if [[ $state != OPEN ]]; then
@@ -385,6 +452,11 @@ runs:
                 printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the audit trail.\n'
                 ;;
             esac
+            if [[ -s $reason_file ]]; then
+              printf '\n### Agent reason\n\n'
+              cat "$reason_file"
+              printf '\n'
+            fi
             if [[ -n $failure ]]; then
               printf '\n**Result:** failed the job due to `%s`.\n' "$failure"
             fi
