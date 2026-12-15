@@ -62,7 +62,7 @@ REPORT:
 
 **Verdict:** <verdict>
 
-<one short paragraph explaining why this verdict was chosen and what evidence supports it>
+<one short paragraph explaining why this verdict was chosen>
 
 ### Findings
 

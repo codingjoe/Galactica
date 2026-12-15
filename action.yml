@@ -140,16 +140,7 @@ runs:
         GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
-        audit_trail_file=""
-        cleanup() {
-          status=$?
-          if [[ -n ${audit_trail_file:-} && -s $audit_trail_file && -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-            cat "$audit_trail_file" >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-          rm -rf "$workdir"
-          return "$status"
-        }
-        trap cleanup EXIT
+        trap 'rm -rf "$workdir"' EXIT
         prompt="$workdir/prompt.md"
         GALACTICA_CLOSE_PR=$(printf '%s' "$GALACTICA_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
         GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
@@ -230,16 +221,13 @@ runs:
         copilot_status=0
         copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file" || copilot_status=$?
 
-        audit_trail_file="$workdir/audit_trail.md"
-        python3 "$GITHUB_ACTION_PATH/audit_trail.py" "$output_file" "$audit_trail_file"
-
         if (( copilot_status != 0 )); then
           echo "::error title=Galactica::Copilot CLI failed with exit status $copilot_status."
           if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
             {
               printf '## Galactica\n\n'
               printf '**Verdict:** none\n\n'
-              printf 'Copilot CLI failed with exit status %s. See the step log and audit trail.\n' "$copilot_status"
+              printf 'Copilot CLI failed with exit status %s. See the step log.\n' "$copilot_status"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$copilot_status"
@@ -369,7 +357,7 @@ runs:
                 ;;
               *)
                 printf '**Verdict:** none\n\n'
-                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the audit trail.\n'
+                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the step log.\n'
                 ;;
             esac
             if [[ -s $reason_file ]]; then
