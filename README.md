@@ -66,7 +66,7 @@ gh api repos/OWNER/REPO/actions/policies -X POST --input - <<'JSON'
 JSON
 ```
 
-Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with the public GitHub MCP server, applies one label, and closes slop pull requests. It comments the verdict and evidence only after closing. For every other verdict, the action writes the verdict to the workflow summary. The model gets only the configured GitHub MCP tools. Shell, file, and web tools are disabled.
+Heimdall installs Copilot CLI and gives it one prompt. Copilot inspects the pull request with the read-only public GitHub MCP server and returns a verdict and report. The action applies one label, closes slop pull requests, and posts the report. It comments the verdict and evidence only after closing. For every other verdict, the action writes the verdict to the workflow summary. The model gets only read-only GitHub MCP tools. Shell, file, web, and write tools are disabled. The action applies labels, close, and report comments only to the target pull request.
 
 Heimdall counts runs of this workflow in the last 24 hours through the GitHub Actions API. It skips the model when the count reaches `throttle-per-day`. The default is `10`. Set it to `0` or an empty string to disable the check. This needs the `actions: read` permission. If the API call fails, the action fails.
 

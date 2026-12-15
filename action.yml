@@ -161,10 +161,10 @@ runs:
           mcpServers: {
             github: {
               type: "http",
-              url: "https://api.githubcopilot.com/mcp/",
+              url: "https://api.githubcopilot.com/mcp/readonly",
               headers: {
                 Authorization: ("Bearer " + env.GH_TOKEN),
-                "X-MCP-Tools": "pull_request_read,update_pull_request,issue_read,issue_write,label_write,add_issue_comment,update_issue_comment,list_commits"
+                "X-MCP-Tools": "pull_request_read,issue_read,list_commits"
               }
             }
           }
@@ -172,7 +172,7 @@ runs:
         chmod 600 "$mcp_config"
 
         args=(
-          -s --no-auto-update --no-ask-user
+          --output-format json --no-auto-update --no-ask-user
           --additional-mcp-config "@$mcp_config"
           --disable-builtin-mcps
           --available-tools=github
@@ -209,30 +209,83 @@ runs:
           args+=(--model "$HEIMDALL_MODEL")
         fi
 
-        copilot "${args[@]}" -p "$(cat "$prompt")"
+        output_file="$workdir/output.jsonl"
+        copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file"
 
-        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
-        labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+        answer_file="$workdir/answer.md"
+        jq -rs '[.[] | select(.type == "assistant.message" and (.data.content // "") != "")] | if length == 0 then "" else .[-1].data.content end' "$output_file" > "$answer_file"
 
-        verdict=unknown
-        if [[ -n $HEIMDALL_SLOP_LABEL ]] && grep -Fxq -- "$HEIMDALL_SLOP_LABEL" <<< "$labels"; then
-          verdict=slop
-        elif [[ -n $HEIMDALL_AI_LABEL ]] && grep -Fxq -- "$HEIMDALL_AI_LABEL" <<< "$labels"; then
-          verdict=ai
-        elif [[ -n $HEIMDALL_HUMAN_LABEL ]] && grep -Fxq -- "$HEIMDALL_HUMAN_LABEL" <<< "$labels"; then
-          verdict=human
+        verdict=""
+        if grep -Eq '^VERDICT: (human|toaster|slop)$' "$answer_file"; then
+          verdict=$(grep -E '^VERDICT: (human|toaster|slop)$' "$answer_file" | tail -n 1 | awk '{print $2}')
         fi
 
-        if [[ $state == OPEN ]]; then
-          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- heimdall:report -->")) | .id')
+        report_file="$workdir/report.md"
+        awk '/^REPORT:[[:space:]]*$/{found=1; next} found' "$answer_file" > "$report_file" || true
+        if [[ ! -s $report_file ]]; then
+          {
+            printf '<!-- heimdall:report -->\n'
+            printf '## Heimdall\n\n'
+            printf '**Verdict:** %s\n' "${verdict:-none}"
+          } > "$report_file"
+        fi
+        if ! grep -q '<!-- heimdall:report -->' "$report_file"; then
+          { printf '<!-- heimdall:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
+          mv "$report_file.tmp" "$report_file"
+        fi
+
+        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
+        if [[ $state != OPEN ]]; then
+          echo "The pull request is no longer open. Skipping."
+          exit 0
+        fi
+
+        label=""
+        failure=""
+        closed=false
+        case $verdict in
+          human) label=$HEIMDALL_HUMAN_LABEL ;;
+          toaster) label=$HEIMDALL_AI_LABEL ;;
+          slop) label=$HEIMDALL_SLOP_LABEL ;;
+        esac
+
+        if [[ -n $verdict && -n $label ]]; then
+          gh label create "$label" --force
+          labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+          for other in "$HEIMDALL_HUMAN_LABEL" "$HEIMDALL_AI_LABEL" "$HEIMDALL_SLOP_LABEL"; do
+            if [[ -n $other && $other != "$label" ]] && grep -Fxq -- "$other" <<< "$labels"; then
+              gh pr edit "$PR_NUMBER" --remove-label "$other"
+            fi
+          done
+          gh pr edit "$PR_NUMBER" --add-label "$label"
+        fi
+
+        if [[ $verdict == slop && $HEIMDALL_CLOSE_PR == true ]]; then
+          if gh pr close "$PR_NUMBER"; then
+            closed=true
+          else
+            echo "::warning title=Heimdall::Could not close the pull request. The report will not be posted."
+          fi
+        fi
+
+        if [[ $closed == true ]]; then
+          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id' | awk 'NR == 1')
+          if [[ -n $comment_id ]]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$(cat "$report_file")"
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$report_file"
+          fi
+        else
+          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id')
           for comment_id in $comment_ids; do
             gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"
             echo "Removed stale report comment $comment_id."
           done
         fi
 
-        failure=
-        if [[ $verdict == ai && $HEIMDALL_FAIL_ON_AI == true ]]; then
+        if [[ $verdict == toaster && $HEIMDALL_FAIL_ON_AI == true ]]; then
           failure=fail-on-ai
         elif [[ $verdict == slop && $HEIMDALL_FAIL_ON_SLOP == true ]]; then
           failure=fail-on-slop
@@ -244,26 +297,18 @@ runs:
             case $verdict in
               human)
                 printf '**Verdict:** human\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
-                else
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_HUMAN_LABEL"
-                fi
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
                 ;;
-              ai)
+              toaster)
                 printf '**Verdict:** ai\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
-                else
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_AI_LABEL"
-                fi
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
                 ;;
               slop)
                 printf '**Verdict:** slop\n\n'
-                if [[ $state == OPEN ]]; then
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
-                else
+                if [[ $closed == true ]]; then
                   printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_SLOP_LABEL"
+                else
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
                 fi
                 ;;
               *)
