@@ -56,7 +56,6 @@ runs:
         WORKFLOW_REF: ${{ github.workflow_ref }}
         RUN_ID: ${{ github.run_id }}
         GALACTICA_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
-        GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
         AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
       run: |
         set -euo pipefail
@@ -70,16 +69,9 @@ runs:
           exit 0
         fi
 
-        exempt_roles=$(printf '%s' "${GALACTICA_EXEMPT_ROLES:-}" | tr '[:upper:]' '[:lower:]')
-        role=""
         case ${AUTHOR_ASSOCIATION:-} in
-          OWNER) role=admin ;;
-          MEMBER) role=member ;;
-          COLLABORATOR) role=collaborator ;;
+          OWNER|MEMBER|COLLABORATOR) exit 0 ;;
         esac
-        if [[ -n $role && ",$exempt_roles," == *",$role,"* ]]; then
-          exit 0
-        fi
 
         workflow_path=${WORKFLOW_REF%@*}
         workflow_path=${workflow_path#*/}

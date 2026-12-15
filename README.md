@@ -124,7 +124,7 @@ with:
   exempt-min-commits: "10"
 ```
 
-Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. Exempt roles do not count against the cap. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
+Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
 
 ```yaml
 with:
