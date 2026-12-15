@@ -1,5 +1,5 @@
-name: Heimdall
-description: Label human, AI-generated, or slop pull requests.
+name: Galactica
+description: Label human, toaster, or slop pull requests.
 author: codingjoe
 branding:
   icon: shield
@@ -55,13 +55,13 @@ runs:
         GH_REPO: ${{ github.repository }}
         WORKFLOW_REF: ${{ github.workflow_ref }}
         RUN_ID: ${{ github.run_id }}
-        HEIMDALL_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
+        GALACTICA_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
       run: |
         set -euo pipefail
 
-        limit=${HEIMDALL_THROTTLE_PER_DAY:-0}
+        limit=${GALACTICA_THROTTLE_PER_DAY:-0}
         if [[ ! $limit =~ ^[0-9]+$ ]]; then
-          echo "::error title=Heimdall::throttle-per-day must be a non-negative integer."
+          echo "::error title=Galactica::throttle-per-day must be a non-negative integer."
           exit 1
         fi
         if (( 10#$limit == 0 )); then
@@ -73,7 +73,7 @@ runs:
         workflow_path=${workflow_path#*/}
         workflow_path=${workflow_path#*/}
         if [[ -z $workflow_path ]]; then
-          echo "::error title=Heimdall::Cannot determine the workflow path for throttling."
+          echo "::error title=Galactica::Cannot determine the workflow path for throttling."
           exit 1
         fi
 
@@ -85,7 +85,7 @@ runs:
         if ! runs=$(gh api --paginate -X GET "repos/$GH_REPO/actions/runs" \
           -f created=">=$cutoff" -f per_page=100 \
           --jq '.workflow_runs[] | [.id, .path] | @tsv'); then
-          echo "::error title=Heimdall::Throttle check failed. Give the job the 'actions: read' permission."
+          echo "::error title=Galactica::Throttle check failed. Give the job the 'actions: read' permission."
           exit 1
         fi
         count=$(awk -F '\t' -v path="$workflow_path" -v run="$RUN_ID" '
@@ -97,7 +97,7 @@ runs:
           echo "should_run=false" >> "$GITHUB_OUTPUT"
           echo "Skipping analysis: throttled at $limit runs per day."
           {
-            printf '## Heimdall\n\n'
+            printf '## Galactica\n\n'
             printf '**Verdict:** none\n\n'
             printf 'Skipped: throttled at %s runs per day.\n' "$limit"
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -108,7 +108,7 @@ runs:
       if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
-    - name: Heimdall
+    - name: Galactica
       if: steps.throttle.outputs.should_run == 'true'
       shell: bash
       env:
@@ -117,42 +117,42 @@ runs:
         GH_REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        HEIMDALL_MODEL: ${{ inputs.model }}
-        HEIMDALL_API_KEY: ${{ inputs.api-key }}
-        HEIMDALL_PROVIDER: ${{ inputs.provider }}
-        HEIMDALL_BASE_URL: ${{ inputs.base-url }}
-        HEIMDALL_HUMAN_LABEL: ${{ inputs.human-label }}
-        HEIMDALL_AI_LABEL: ${{ inputs.ai-label }}
-        HEIMDALL_SLOP_LABEL: ${{ inputs.slop-label }}
-        HEIMDALL_CLOSE_PR: ${{ inputs.close-pr }}
-        HEIMDALL_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
-        HEIMDALL_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
-        HEIMDALL_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
-        HEIMDALL_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
-        HEIMDALL_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
+        GALACTICA_MODEL: ${{ inputs.model }}
+        GALACTICA_API_KEY: ${{ inputs.api-key }}
+        GALACTICA_PROVIDER: ${{ inputs.provider }}
+        GALACTICA_BASE_URL: ${{ inputs.base-url }}
+        GALACTICA_HUMAN_LABEL: ${{ inputs.human-label }}
+        GALACTICA_AI_LABEL: ${{ inputs.ai-label }}
+        GALACTICA_SLOP_LABEL: ${{ inputs.slop-label }}
+        GALACTICA_CLOSE_PR: ${{ inputs.close-pr }}
+        GALACTICA_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
+        GALACTICA_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
+        GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
+        GALACTICA_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
+        GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
-        workdir=$(mktemp -d "$RUNNER_TEMP/heimdall.XXXXXX")
+        workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
         trap 'rm -rf "$workdir"' EXIT
         prompt="$workdir/prompt.md"
-        HEIMDALL_CLOSE_PR=$(printf '%s' "$HEIMDALL_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
-        HEIMDALL_FAIL_ON_AI=$(printf '%s' "$HEIMDALL_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
-        HEIMDALL_FAIL_ON_SLOP=$(printf '%s' "$HEIMDALL_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
-        HEIMDALL_EXEMPT_ROLES=$(printf '%s' "$HEIMDALL_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
-        HEIMDALL_EXEMPT_MIN_COMMITS=${HEIMDALL_EXEMPT_MIN_COMMITS:-0}
+        GALACTICA_CLOSE_PR=$(printf '%s' "$GALACTICA_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
+        GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
+        GALACTICA_FAIL_ON_SLOP=$(printf '%s' "$GALACTICA_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
+        GALACTICA_EXEMPT_ROLES=$(printf '%s' "$GALACTICA_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
+        GALACTICA_EXEMPT_MIN_COMMITS=${GALACTICA_EXEMPT_MIN_COMMITS:-0}
         {
           cat "$GITHUB_ACTION_PATH/prompt.md"
           printf '\n## Runtime values\n\n'
           printf -- '- Repository: %s\n' "$GH_REPO"
           printf -- '- Pull request: %s\n' "$PR_NUMBER"
           printf -- '- Default branch: %s\n' "$DEFAULT_BRANCH"
-          printf -- '- Human label: %s\n' "$HEIMDALL_HUMAN_LABEL"
-          printf -- '- Toaster label: %s\n' "$HEIMDALL_AI_LABEL"
-          printf -- '- Slop label: %s\n' "$HEIMDALL_SLOP_LABEL"
-          printf -- '- Close slop pull requests: %s\n' "$HEIMDALL_CLOSE_PR"
-          printf -- '- Exempt roles: %s\n' "$HEIMDALL_EXEMPT_ROLES"
-          printf -- '- Exempt minimum commits: %s\n' "$HEIMDALL_EXEMPT_MIN_COMMITS"
-          if [[ -n $HEIMDALL_ADDITIONAL_INSTRUCTIONS ]]; then
-            printf '\n## Additional instructions\n\n%s\n' "$HEIMDALL_ADDITIONAL_INSTRUCTIONS"
+          printf -- '- Human label: %s\n' "$GALACTICA_HUMAN_LABEL"
+          printf -- '- Toaster label: %s\n' "$GALACTICA_AI_LABEL"
+          printf -- '- Slop label: %s\n' "$GALACTICA_SLOP_LABEL"
+          printf -- '- Close slop pull requests: %s\n' "$GALACTICA_CLOSE_PR"
+          printf -- '- Exempt roles: %s\n' "$GALACTICA_EXEMPT_ROLES"
+          printf -- '- Exempt minimum commits: %s\n' "$GALACTICA_EXEMPT_MIN_COMMITS"
+          if [[ -n $GALACTICA_ADDITIONAL_INSTRUCTIONS ]]; then
+            printf '\n## Additional instructions\n\n%s\n' "$GALACTICA_ADDITIONAL_INSTRUCTIONS"
           fi
         } > "$prompt"
 
@@ -179,13 +179,13 @@ runs:
           --allow-tool=github
           --excluded-tools='lexical_code_search'
         )
-        if [[ -n $HEIMDALL_API_KEY ]]; then
-          if [[ -z $HEIMDALL_MODEL || -z $HEIMDALL_BASE_URL ]]; then
+        if [[ -n $GALACTICA_API_KEY ]]; then
+          if [[ -z $GALACTICA_MODEL || -z $GALACTICA_BASE_URL ]]; then
             echo "api-key requires model and base-url" >&2
             exit 1
           fi
-          args+=(--model "heimdall/$HEIMDALL_MODEL")
-          provider=$(printf '%s' "$HEIMDALL_PROVIDER" | tr '[:upper:]' '[:lower:]')
+          args+=(--model "galactica/$GALACTICA_MODEL")
+          provider=$(printf '%s' "$GALACTICA_PROVIDER" | tr '[:upper:]' '[:lower:]')
           case $provider in
             openai|azure|anthropic) ;;
             *)
@@ -196,17 +196,17 @@ runs:
           providers="$workdir/providers.json"
           jq -n \
             --arg type "$provider" \
-            --arg baseUrl "$HEIMDALL_BASE_URL" \
-            --arg apiKey "$HEIMDALL_API_KEY" \
-            --arg id "$HEIMDALL_MODEL" \
-            '{providers: [{name: "heimdall", type: $type, baseUrl: $baseUrl, apiKey: $apiKey}], models: [{id: $id, provider: "heimdall"}]}' \
+            --arg baseUrl "$GALACTICA_BASE_URL" \
+            --arg apiKey "$GALACTICA_API_KEY" \
+            --arg id "$GALACTICA_MODEL" \
+            '{providers: [{name: "galactica", type: $type, baseUrl: $baseUrl, apiKey: $apiKey}], models: [{id: $id, provider: "galactica"}]}' \
             > "$providers"
           chmod 600 "$providers"
           export COPILOT_PROVIDERS_CONFIG="$providers"
           export COPILOT_OFFLINE=true
-          unset HEIMDALL_API_KEY
-        elif [[ -n $HEIMDALL_MODEL ]]; then
-          args+=(--model "$HEIMDALL_MODEL")
+          unset GALACTICA_API_KEY
+        elif [[ -n $GALACTICA_MODEL ]]; then
+          args+=(--model "$GALACTICA_MODEL")
         fi
 
         output_file="$workdir/output.jsonl"
@@ -232,13 +232,13 @@ runs:
         ' "$answer_file" > "$report_file" || true
         if [[ ! -s $report_file ]]; then
           {
-            printf '<!-- heimdall:report -->\n'
-            printf '## Heimdall\n\n'
+            printf '<!-- galactica:report -->\n'
+            printf '## Galactica\n\n'
             printf '**Verdict:** %s\n' "${verdict:-none}"
           } > "$report_file"
         fi
-        if ! grep -q '<!-- heimdall:report -->' "$report_file"; then
-          { printf '<!-- heimdall:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
+        if ! grep -q '<!-- galactica:report -->' "$report_file"; then
+          { printf '<!-- galactica:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
           mv "$report_file.tmp" "$report_file"
         fi
 
@@ -252,15 +252,15 @@ runs:
         failure=""
         closed=false
         case $verdict in
-          human) label=$HEIMDALL_HUMAN_LABEL ;;
-          toaster) label=$HEIMDALL_AI_LABEL ;;
-          slop) label=$HEIMDALL_SLOP_LABEL ;;
+          human) label=$GALACTICA_HUMAN_LABEL ;;
+          toaster) label=$GALACTICA_AI_LABEL ;;
+          slop) label=$GALACTICA_SLOP_LABEL ;;
         esac
 
         if [[ -n $verdict && -n $label ]]; then
           gh label create "$label" --force
           labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
-          for other in "$HEIMDALL_HUMAN_LABEL" "$HEIMDALL_AI_LABEL" "$HEIMDALL_SLOP_LABEL"; do
+          for other in "$GALACTICA_HUMAN_LABEL" "$GALACTICA_AI_LABEL" "$GALACTICA_SLOP_LABEL"; do
             if [[ -n $other && $other != "$label" ]] && grep -Fxq -- "$other" <<< "$labels"; then
               gh pr edit "$PR_NUMBER" --remove-label "$other"
             fi
@@ -268,17 +268,17 @@ runs:
           gh pr edit "$PR_NUMBER" --add-label "$label"
         fi
 
-        if [[ $verdict == slop && $HEIMDALL_CLOSE_PR == true ]]; then
+        if [[ $verdict == slop && $GALACTICA_CLOSE_PR == true ]]; then
           if gh pr close "$PR_NUMBER"; then
             closed=true
           else
-            echo "::warning title=Heimdall::Could not close the pull request. The report will not be posted."
+            echo "::warning title=Galactica::Could not close the pull request. The report will not be posted."
           fi
         fi
 
         if [[ $closed == true ]]; then
           comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id' | awk 'NR == 1')
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id' | awk 'NR == 1')
           if [[ -n $comment_id ]]; then
             gh api -X PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$(cat "$report_file")"
           else
@@ -286,37 +286,37 @@ runs:
           fi
         else
           comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- heimdall:report -->")) | .id')
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id')
           for comment_id in $comment_ids; do
             gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"
             echo "Removed stale report comment $comment_id."
           done
         fi
 
-        if [[ $verdict == toaster && $HEIMDALL_FAIL_ON_AI == true ]]; then
+        if [[ $verdict == toaster && $GALACTICA_FAIL_ON_AI == true ]]; then
           failure=fail-on-ai
-        elif [[ $verdict == slop && $HEIMDALL_FAIL_ON_SLOP == true ]]; then
+        elif [[ $verdict == slop && $GALACTICA_FAIL_ON_SLOP == true ]]; then
           failure=fail-on-slop
         fi
 
         if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
           {
-            printf '## Heimdall\n\n'
+            printf '## Galactica\n\n'
             case $verdict in
               human)
                 printf '**Verdict:** human\n\n'
-                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_HUMAN_LABEL"
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_HUMAN_LABEL"
                 ;;
               toaster)
                 printf '**Verdict:** ai\n\n'
-                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_AI_LABEL"
+                printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_AI_LABEL"
                 ;;
               slop)
                 printf '**Verdict:** slop\n\n'
                 if [[ $closed == true ]]; then
-                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$HEIMDALL_SLOP_LABEL"
+                  printf 'Labeled `%s`. The pull request is closed, so the report is in the comment.\n' "$GALACTICA_SLOP_LABEL"
                 else
-                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$HEIMDALL_SLOP_LABEL"
+                  printf 'Labeled `%s`. The pull request stays open, so no comment was posted.\n' "$GALACTICA_SLOP_LABEL"
                 fi
                 ;;
               *)
@@ -331,6 +331,6 @@ runs:
         fi
 
         if [[ -n $failure ]]; then
-          echo "::error title=Heimdall::Verdict '$verdict' fails the job due to '$failure'."
+          echo "::error title=Galactica::Verdict '$verdict' fails the job due to '$failure'."
           exit 1
         fi

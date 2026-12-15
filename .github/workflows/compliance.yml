@@ -16,7 +16,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: codingjoe/heimdall@main
+      - uses: codingjoe/Galactica@main
         with:
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
