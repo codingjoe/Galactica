@@ -73,7 +73,7 @@ Open a pull request to test it. Galactica runs on every matching event and write
 Galactica picks one verdict and applies the matching label:
 
 - `human` adds `🧬 human` to clean pull requests. The pull request stays open.
-- `toaster` adds `🤖 toaster` to AI-looking code. The pull request stays open.
+- `toaster` adds `🤖 toaster` to AI-looking code or an inhuman process. The pull request stays open.
 - `slop` adds `💩 slop` to AI copy or author comments. By default, Galactica closes the pull request.
 
 Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.

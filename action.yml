@@ -18,7 +18,7 @@ inputs:
     description: Label clean pull requests.
     default: "🧬 human"
   label-ai:
-    description: Label AI-looking code.
+    description: Label AI-looking code or process.
     default: "🤖 toaster"
   label-slop:
     description: Label AI copy or author comments.
