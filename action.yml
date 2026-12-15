@@ -140,16 +140,7 @@ runs:
         GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
-        audit_section=""
-        cleanup() {
-          status=$?
-          if [[ -n ${audit_section:-} && -s $audit_section && -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-            cat "$audit_section" >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-          rm -rf "$workdir"
-          return "$status"
-        }
-        trap cleanup EXIT
+        trap 'rm -rf "$workdir"' EXIT
         prompt="$workdir/prompt.md"
         GALACTICA_CLOSE_PR=$(printf '%s' "$GALACTICA_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
         GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
@@ -230,37 +221,13 @@ runs:
         copilot_status=0
         copilot "${args[@]}" -p "$(cat "$prompt")" > "$output_file" || copilot_status=$?
 
-        audit_section="$workdir/audit.md"
-        python3 - "$output_file" "$audit_section" <<'PY'
-        import re
-        import sys
-
-        source, target = sys.argv[1], sys.argv[2]
-        limit = 900 * 1024
-        with open(source, "rb") as handle:
-            data = handle.read()
-        truncated = len(data) > limit
-        text = data[:limit].decode("utf-8", "ignore")
-        longest = max((len(match.group()) for match in re.finditer(r"`+", text)), default=0)
-        fence = "`" * max(3, longest + 1)
-        with open(target, "w", encoding="utf-8") as handle:
-            handle.write("\n<details>\n<summary>Audit trail</summary>\n\n")
-            handle.write(f"{fence}text\n")
-            handle.write(text)
-            if text and not text.endswith("\n"):
-                handle.write("\n")
-            if truncated:
-                handle.write("[transcript truncated]\n")
-            handle.write(f"{fence}\n\n</details>\n")
-        PY
-
         if (( copilot_status != 0 )); then
           echo "::error title=Galactica::Copilot CLI failed with exit status $copilot_status."
           if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
             {
               printf '## Galactica\n\n'
               printf '**Verdict:** none\n\n'
-              printf 'Copilot CLI failed with exit status %s. See the step log and audit trail.\n' "$copilot_status"
+              printf 'Copilot CLI failed with exit status %s. See the step log.\n' "$copilot_status"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$copilot_status"
@@ -295,6 +262,14 @@ runs:
           { printf '<!-- galactica:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
           mv "$report_file.tmp" "$report_file"
         fi
+
+        reason_file="$workdir/reason.md"
+        awk '
+          /<!-- galactica:report -->/ { next }
+          /^## Galactica[[:space:]]*$/ { next }
+          /^\*\*Verdict:\*\*/ { next }
+          { print }
+        ' "$report_file" | sed '/./,$!d' > "$reason_file"
 
         state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
         if [[ $state != OPEN ]]; then
@@ -382,9 +357,14 @@ runs:
                 ;;
               *)
                 printf '**Verdict:** none\n\n'
-                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the audit trail.\n'
+                printf 'No verdict label was applied. The pull request was skipped or the model returned no verdict. See the step log.\n'
                 ;;
             esac
+            if [[ -s $reason_file ]]; then
+              printf '\n### Agent reason\n\n'
+              cat "$reason_file"
+              printf '\n'
+            fi
             if [[ -n $failure ]]; then
               printf '\n**Result:** failed the job due to `%s`.\n' "$failure"
             fi
