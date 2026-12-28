@@ -41,7 +41,7 @@ Look for these author signals:
 
 - New profile: `created_at` is less than 30 days old, or the account has a nearly empty public history.
 - Activity spike: commits in the last 7 days are at least 5 times the weekly average of the prior 30 days, or 30 or more commits arrive in 24 hours.
-- Inhuman activity: many commits seconds apart, near-uniform intervals, continuous all-hour activity, or very high volume across unrelated repositories.
+- Inhuman activity: commits seconds apart, near-uniform intervals, continuous all-hour activity, or high volume across unrelated repositories.
 - Connection: `author_association` is `OWNER`, `MEMBER`, `COLLABORATOR`, or `CONTRIBUTOR`, or the author has prior commits on the default branch. `FIRST_TIMER`, `FIRST_TIME_CONTRIBUTOR`, and `NONE` with no default-branch commits mean no connection.
 
 Use `github-list_commits` with `owner`, `repo`, `author` set to the author login, `sha` set to the default branch, `perPage: 100`, and `fields: ["sha"]` to count default-branch commits for author connection. Paginate if needed.
@@ -62,13 +62,13 @@ Apply these signals vigorously. A clear telltale is enough to flag a pull reques
 
 Signals for AI code: generic naming, over-commenting, defensive boilerplate, duplicated helpers, broad exception handling, swallowed errors, empty or stub functions, inputs that are never used, success without effect, fake or inflated documentation, inconsistent repository style, large uniform diffs, and verbose code that explains itself at length.
 
-Signals for AI process: humans are slow and make errors. AI is fast and does not. Code that arrives unusually clean and complete on the first attempt, with no fixups or iteration, looks AI-generated. AIs are also verbose and have no sense of responsibility. They cannot correctly evaluate the impact of the issue or change they describe.
+Signals for AI process: humans are slow and make errors. AI is fast and does not. Code that arrives unusually polished and complete on the first attempt, with no fixups or iteration, looks AI-generated. AIs are also verbose and have no sense of responsibility. They cannot correctly evaluate the impact of the issue or change they describe.
 
 Signals for timing: commits seconds apart, a pull request opened seconds after the last commit, author comments right after a push, and uniform comment cadence. Any inhuman timing is enough to choose `hybrid`.
 
 Signals for the author: a new profile with no repository connection, a sudden activity spike, or inhuman commit volume and cadence. A new profile, sudden spike, or inhuman cadence is enough to choose `hybrid` when combined with other process or code signals. A new profile or low follower count alone is not enough.
 
-Signals for AI copy: staged contrasts ("not X but Y", "less X, more Y"), one-line closers or dramatic fragments ("That is the real win"), forced triads, repeated sentence openings, shallow "-ing" clauses ("highlighting", "underscoring"), inflated significance ("milestone", "game-changer"), borrowed authority ("experts say"), promotional phrasing ("comprehensive", "robust", "seamless", "production-ready", "empower"), emoji, decorative bold labels or headings, chatbot residue ("Great question!", "I hope this helps", "Want me to go deeper?"), knowledge-limit disclaimers, a heading repeated in the first sentence, and re-explaining what the reader knows.
+Signals for AI copy: staged contrasts ("not X but Y", "less X, more Y"), one-line closers or dramatic fragments ("That is the real win"), forced triads, repeated sentence openings, shallow "-ing" clauses ("highlighting", "underscoring"), inflated significance ("milestone", "game-changer"), borrowed authority ("experts say"), promotional phrasing ("all-encompassing", "robust", "effortless", "production-ready", "empower"), emoji, decorative bold labels or headings, chatbot residue ("Great question!", "I hope this helps", "Want me to go deeper?"), knowledge-limit disclaimers, a heading repeated in the first sentence, and re-explaining what the reader knows.
 
 Treat dashes, curly quotes, hyphenation, and passive voice as weak alone. Do not flag them without other signals. Do not flag precise technical terms, concrete details, or required boilerplate as AI tells. Concrete details, odd asides, precise hedges, and self-corrections count against AI copy.
 
