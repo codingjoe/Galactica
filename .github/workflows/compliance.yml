@@ -1,25 +1,77 @@
 name: Compliance
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 concurrency:
-  group: compliance-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+env:
+  LABEL_HUMAN: "🧬 human"
+  LABEL_AI: "🦾 hybrid"
+  LABEL_SLOP: "🤖 toaster"
+  EXEMPT_ROLES: ""
+  MAX_PRS: "25"
 jobs:
+  select:
+    name: Select PRs
+    runs-on: ubuntu-latest
+    outputs:
+      prs: ${{ steps.list.outputs.prs }}
+    permissions:
+      pull-requests: read
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --slurp \
+            | jq -c \
+              --arg human "$LABEL_HUMAN" \
+              --arg ai "$LABEL_AI" \
+              --arg slop "$LABEL_SLOP" \
+              --arg exempt "$EXEMPT_ROLES" \
+              --argjson max "$MAX_PRS" '
+                def exempt_role:
+                  (.author_association // "" | ascii_downcase)
+                  | if . == "owner" then "admin"
+                    elif . == "member" then "member"
+                    elif . == "collaborator" then "collaborator"
+                    else "" end;
+                [add[] | select(.draft == false)
+                 | select((.user.login // "" | endswith("[bot]")) | not)
+                 | select([.labels[].name] | any(. == $human or . == $ai or . == $slop) | not)
+                 | select(exempt_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
+                 | .number]
+                | .[0:$max]
+              ')
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
   compliance:
     name: AI guard
+    needs: select
+    if: needs.select.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        pr: ${{ fromJSON(needs.select.outputs.prs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
       pull-requests: write
       issues: write
     steps:
       - uses: codingjoe/Galactica@main
         with:
+          pr-number: ${{ matrix.pr }}
+          label-human: ${{ env.LABEL_HUMAN }}
+          label-ai: ${{ env.LABEL_AI }}
+          label-slop: ${{ env.LABEL_SLOP }}
+          exempt-roles: ${{ env.EXEMPT_ROLES }}
+          exempt-min-commits: "0"
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud
-          exempt-roles: ""
-          exempt-min-commits: "0"
