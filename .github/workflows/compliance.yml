@@ -17,9 +17,8 @@ jobs:
       pull-requests: read
     steps:
       - id: select
-        uses: codingjoe/Galactica@main
+        uses: codingjoe/Galactica/select@main
         with:
-          select: true
           max-prs: "25"
           exempt-roles: ""
           exempt-min-commits: "0"

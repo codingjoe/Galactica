@@ -34,9 +34,8 @@ jobs:
       pull-requests: read
     steps:
       - id: select
-        uses: codingjoe/Galactica@main
+        uses: codingjoe/Galactica/select@main
         with:
-          select: true
           max-prs: "25"
 
   compliance:
@@ -121,7 +120,6 @@ Check up to 25 unlabeled pull requests per schedule run. Set `max-prs` on the se
 
 ```yaml
 with:
-  select: true
   max-prs: "50"
 ```
 
