@@ -28,7 +28,7 @@ Stop and return no verdict if any of these is true:
 - The pull request is a draft.
 - The author is a bot. The author login ends with `[bot]`.
 - The author association maps to an exempt role. Map `OWNER` to `admin`, `MEMBER` to `member`, and `COLLABORATOR` to `collaborator`. Compare the result with the exempt roles value. An empty exempt roles value means no role is exempt.
-- The exempt minimum is greater than `0` and the author has at least that many commits on the default branch. Count them with `github-list_commits` using `owner`, `repo`, `author` set to the author login, `sha` set to the default branch, `perPage: 100`, and `fields: ["sha"]`. Count the returned commits. Paginate if needed.
+- The exempt commit threshold is greater than `0` and the author has at least that many commits on the default branch. Count them with `github-list_commits` using `owner`, `repo`, `author` set to the author login, `sha` set to the default branch, `perPage: 100`, and `fields: ["sha"]`. Count the returned commits. Paginate if needed.
 
 If you stop, do not include a `VERDICT` or `REPORT` section.
 
@@ -65,7 +65,7 @@ Signals for AI code: generic naming, over-commenting, defensive boilerplate, dup
 
 Signals for AI process: humans are slow and make errors. AI is fast and does not. Code that arrives unusually clean and complete on the first attempt, with no fixups or iteration, looks AI-generated. AIs are also verbose and have no sense of responsibility. They cannot correctly evaluate the impact of the issue or change they describe.
 
-Signals for timing: commits seconds apart, a PR opened seconds after the last commit, author comments right after a push, and uniform comment cadence. Any inhuman timing is enough to choose `hybrid`.
+Signals for timing: commits seconds apart, a pull request opened seconds after the last commit, author comments right after a push, and uniform comment cadence. Any inhuman timing is enough to choose `hybrid`.
 
 Signals for the author: a new profile with no repository connection, a sudden activity spike, or inhuman commit volume and cadence. A new profile, sudden spike, or inhuman cadence is enough to choose `hybrid` when combined with other process or code signals. A new profile or low follower count alone is not enough.
 

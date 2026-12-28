@@ -14,7 +14,7 @@ inputs:
     default: openai
   base-url:
     description: Provider API endpoint. Required with api-key.
-  pr-number:
+  pull-request-number:
     description: Pull request number. Required outside pull request events.
   label-human:
     description: Label clean pull requests.
@@ -25,7 +25,7 @@ inputs:
   label-slop:
     description: Label AI copy or author comments.
     default: "🤖 toaster"
-  close-pr:
+  close-pull-request:
     description: Close toaster pull requests.
     default: "true"
   fail-on-ai:
@@ -35,15 +35,15 @@ inputs:
     description: Fail the step for AI copy or author comments.
     default: "false"
   exempt-roles:
-    description: Comma-separated roles to skip. Empty disables exemptions.
+    description: Comma-separated roles to exempt. Empty disables exemptions.
     default: admin,member,collaborator
-  exempt-min-commits:
-    description: Default-branch commit count that exempts an author. Empty disables.
+  exempt-commit-threshold:
+    description: Default-branch commit threshold that exempts an author. Empty disables.
     default: "5"
   additional-instructions:
     description: Extra policy appended to the built-in prompt.
   throttle-per-day:
-    description: Max event-triggered runs in the last 24 hours. Empty or 0 disables.
+    description: Maximum event-triggered runs in the last 24 hours. Empty or 0 disables.
     default: "25"
 runs:
   using: composite
@@ -120,22 +120,22 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GITHUB_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
-        GALACTICA_PR_NUMBER: ${{ inputs.pr-number }}
-        EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+        GALACTICA_PULL_REQUEST_NUMBER: ${{ inputs.pull-request-number }}
+        EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         set -euo pipefail
 
-        pr_number=${GALACTICA_PR_NUMBER:-${EVENT_PR_NUMBER:-}}
-        if [[ -z $pr_number ]]; then
-          echo "::error title=Galactica::Set the pr-number input or trigger Galactica from a pull request event."
+        pull_request_number=${GALACTICA_PULL_REQUEST_NUMBER:-${EVENT_PULL_REQUEST_NUMBER:-}}
+        if [[ -z $pull_request_number ]]; then
+          echo "::error title=Galactica::Set the pull-request-number input or trigger Galactica from a pull request event."
           exit 1
         fi
-        if [[ ! $pr_number =~ ^[1-9][0-9]*$ ]]; then
-          echo "::error title=Galactica::pr-number must be a positive integer."
+        if [[ ! $pull_request_number =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error title=Galactica::pull-request-number must be a positive integer."
           exit 1
         fi
-        echo "pr_number=$pr_number" >> "$GITHUB_OUTPUT"
+        echo "pull_request_number=$pull_request_number" >> "$GITHUB_OUTPUT"
 
         default_branch=${DEFAULT_BRANCH:-}
         if [[ -z $default_branch ]]; then
@@ -143,8 +143,7 @@ runs:
         fi
         echo "default_branch=$default_branch" >> "$GITHUB_OUTPUT"
 
-        pr=$(gh api "repos/$GH_REPO/pulls/$pr_number")
-        author_login=$(jq -r '.user.login // ""' <<<"$pr")
+        author_login=$(gh api "repos/$GH_REPO/pulls/$pull_request_number" | jq -r '.user.login // ""')
         echo "author_login=$author_login" >> "$GITHUB_OUTPUT"
     - name: Install Copilot CLI
       shell: bash
@@ -155,7 +154,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GITHUB_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
-        PR_NUMBER: ${{ steps.preflight.outputs.pr_number }}
+        PULL_REQUEST_NUMBER: ${{ steps.preflight.outputs.pull_request_number }}
         AUTHOR_LOGIN: ${{ steps.preflight.outputs.author_login }}
         DEFAULT_BRANCH: ${{ steps.preflight.outputs.default_branch }}
         GALACTICA_MODEL: ${{ inputs.model }}
@@ -165,21 +164,21 @@ runs:
         GALACTICA_LABEL_HUMAN: ${{ inputs.label-human }}
         GALACTICA_LABEL_AI: ${{ inputs.label-ai }}
         GALACTICA_LABEL_SLOP: ${{ inputs.label-slop }}
-        GALACTICA_CLOSE_PR: ${{ inputs.close-pr }}
+        GALACTICA_CLOSE_PULL_REQUEST: ${{ inputs.close-pull-request }}
         GALACTICA_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
         GALACTICA_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
         GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
-        GALACTICA_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
+        GALACTICA_EXEMPT_COMMIT_THRESHOLD: ${{ inputs.exempt-commit-threshold }}
         GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
         trap 'rm -rf "$workdir"' EXIT
         prompt="$workdir/prompt.md"
-        GALACTICA_CLOSE_PR=$(printf '%s' "$GALACTICA_CLOSE_PR" | tr '[:upper:]' '[:lower:]')
+        GALACTICA_CLOSE_PULL_REQUEST=$(printf '%s' "$GALACTICA_CLOSE_PULL_REQUEST" | tr '[:upper:]' '[:lower:]')
         GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
         GALACTICA_FAIL_ON_SLOP=$(printf '%s' "$GALACTICA_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
         GALACTICA_EXEMPT_ROLES=$(printf '%s' "$GALACTICA_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
-        GALACTICA_EXEMPT_MIN_COMMITS=${GALACTICA_EXEMPT_MIN_COMMITS:-0}
+        GALACTICA_EXEMPT_COMMIT_THRESHOLD=${GALACTICA_EXEMPT_COMMIT_THRESHOLD:-0}
         if [[ -n ${AUTHOR_LOGIN:-} ]]; then
           author_profile=$(gh api "users/$AUTHOR_LOGIN" --jq '{created_at, public_repos, followers, following, public_gists}' 2>/dev/null || printf '{}')
         else
@@ -189,7 +188,7 @@ runs:
           cat "$GITHUB_ACTION_PATH/prompt.md"
           printf '\n## Runtime values\n\n'
           printf -- '- Repository: %s\n' "$GH_REPO"
-          printf -- '- Pull request: %s\n' "$PR_NUMBER"
+          printf -- '- Pull request: %s\n' "$PULL_REQUEST_NUMBER"
           printf -- '- Default branch: %s\n' "$DEFAULT_BRANCH"
           printf -- '- Author login: %s\n' "${AUTHOR_LOGIN:-}"
           printf -- '- Author profile: %s\n' "$author_profile"
@@ -197,9 +196,9 @@ runs:
           printf -- '- Human label: %s\n' "$GALACTICA_LABEL_HUMAN"
           printf -- '- Hybrid label: %s\n' "$GALACTICA_LABEL_AI"
           printf -- '- Toaster label: %s\n' "$GALACTICA_LABEL_SLOP"
-          printf -- '- Close toaster pull requests: %s\n' "$GALACTICA_CLOSE_PR"
+          printf -- '- Close toaster pull requests: %s\n' "$GALACTICA_CLOSE_PULL_REQUEST"
           printf -- '- Exempt roles: %s\n' "$GALACTICA_EXEMPT_ROLES"
-          printf -- '- Exempt minimum commits: %s\n' "$GALACTICA_EXEMPT_MIN_COMMITS"
+          printf -- '- Exempt commit threshold: %s\n' "$GALACTICA_EXEMPT_COMMIT_THRESHOLD"
           if [[ -n $GALACTICA_ADDITIONAL_INSTRUCTIONS ]]; then
             printf '\n## Additional instructions\n\n%s\n' "$GALACTICA_ADDITIONAL_INSTRUCTIONS"
           fi
@@ -312,7 +311,7 @@ runs:
           { print }
         ' "$report_file" | sed '/./,$!d' > "$reason_file"
 
-        state=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
+        state=$(gh pr view "$PULL_REQUEST_NUMBER" --json state --jq '.state')
         if [[ $state != OPEN ]]; then
           echo "The pull request is no longer open. Skipping."
           if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
@@ -336,17 +335,17 @@ runs:
 
         if [[ -n $verdict && -n $label ]]; then
           gh label create "$label" --force
-          labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+          labels=$(gh pr view "$PULL_REQUEST_NUMBER" --json labels --jq '.labels[].name')
           for other in "$GALACTICA_LABEL_HUMAN" "$GALACTICA_LABEL_AI" "$GALACTICA_LABEL_SLOP"; do
             if [[ -n $other && $other != "$label" ]] && grep -Fxq -- "$other" <<< "$labels"; then
-              gh pr edit "$PR_NUMBER" --remove-label "$other"
+              gh pr edit "$PULL_REQUEST_NUMBER" --remove-label "$other"
             fi
           done
-          gh pr edit "$PR_NUMBER" --add-label "$label"
+          gh pr edit "$PULL_REQUEST_NUMBER" --add-label "$label"
         fi
 
-        if [[ $verdict == toaster && $GALACTICA_CLOSE_PR == true ]]; then
-          if gh pr close "$PR_NUMBER"; then
+        if [[ $verdict == toaster && $GALACTICA_CLOSE_PULL_REQUEST == true ]]; then
+          if gh pr close "$PULL_REQUEST_NUMBER"; then
             closed=true
           else
             echo "::warning title=Galactica::Could not close the pull request. The report will not be posted."
@@ -354,15 +353,15 @@ runs:
         fi
 
         if [[ $closed == true ]]; then
-          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PULL_REQUEST_NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id' | awk 'NR == 1')
           if [[ -n $comment_id ]]; then
             gh api -X PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$(cat "$report_file")"
           else
-            gh pr comment "$PR_NUMBER" --body-file "$report_file"
+            gh pr comment "$PULL_REQUEST_NUMBER" --body-file "$report_file"
           fi
         else
-          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PULL_REQUEST_NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id')
           for comment_id in $comment_ids; do
             gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"

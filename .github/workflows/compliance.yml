@@ -5,34 +5,34 @@ on:
   workflow_dispatch:
 jobs:
   select:
-    name: Select PRs
+    name: Select pull requests
     runs-on: ubuntu-latest
     outputs:
-      prs: ${{ steps.select.outputs.prs }}
+      pull-request-numbers: ${{ steps.select.outputs.pull-request-numbers }}
     permissions:
       contents: read
       issues: read
       pull-requests: read
     steps:
-      - name: Select pull requests
+      - name: Galactica Select
         id: select
         uses: codingjoe/Galactica/select@v2
         with:
-          max-prs: "25"
+          pull-request-limit: "25"
           exempt-roles: ""
-          exempt-min-commits: "0"
+          exempt-commit-threshold: "0"
   compliance:
     name: AI guard
     needs: select
-    if: needs.select.outputs.prs != '[]'
+    if: needs.select.outputs.pull-request-numbers != '[]'
     concurrency:
-      group: ${{ github.workflow }}-${{ matrix.pr }}
+      group: ${{ github.workflow }}-${{ matrix.pull-request-number }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+        pull-request-number: ${{ fromJSON(needs.select.outputs.pull-request-numbers) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -43,9 +43,9 @@ jobs:
       - name: Galactica
         uses: codingjoe/Galactica@v2
         with:
-          pr-number: ${{ matrix.pr }}
+          pull-request-number: ${{ matrix.pull-request-number }}
           exempt-roles: ""
-          exempt-min-commits: "0"
+          exempt-commit-threshold: "0"
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud

@@ -21,33 +21,33 @@ on:
 
 jobs:
   select:
-    name: Select PRs
+    name: Select pull requests
     runs-on: ubuntu-latest
     outputs:
-      prs: ${{ steps.select.outputs.prs }}
+      pull-request-numbers: ${{ steps.select.outputs.pull-request-numbers }}
     permissions:
       contents: read
       issues: read
       pull-requests: read
     steps:
-      - name: Select pull requests
+      - name: Galactica Select
         id: select
         uses: codingjoe/Galactica/select@v2
         with:
-          max-prs: "25"
+          pull-request-limit: "25"
 
   compliance:
     name: AI guard
     needs: select
-    if: needs.select.outputs.prs != '[]'
+    if: needs.select.outputs.pull-request-numbers != '[]'
     concurrency:
-      group: ${{ github.workflow }}-${{ matrix.pr }}
+      group: ${{ github.workflow }}-${{ matrix.pull-request-number }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+        pull-request-number: ${{ fromJSON(needs.select.outputs.pull-request-numbers) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -59,7 +59,7 @@ jobs:
       - name: Galactica
         uses: codingjoe/Galactica@v2
         with:
-          pr-number: ${{ matrix.pr }}
+          pull-request-number: ${{ matrix.pull-request-number }}
 ```
 
 The workflow needs no checkout, build step, or PAT. The select job filters open pull requests by verdict label, draft state, bots, and exemptions. The compliance job runs Galactica for each selected pull request.
@@ -90,7 +90,7 @@ Keep toaster pull requests open but still label them:
 
 ```yaml
 with:
-  close-pr: false
+  close-pull-request: false
 ```
 
 Fail the job for a verdict. Both flags default to `false`:
@@ -113,16 +113,16 @@ By default, admins, organization members, collaborators, and authors with 5 or m
 
 ```yaml
 exempt-roles: "admin"
-exempt-min-commits: "10"
+exempt-commit-threshold: "10"
 ```
 
-Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty value to disable the commit threshold.
+Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-commit-threshold` to `0` or an empty value to disable the commit threshold.
 
-Check up to 25 unlabeled pull requests per schedule run. Set `max-prs` on the select step to change the batch size. Empty or `0` selects all:
+Check up to 25 unlabeled pull requests per schedule run. Set `pull-request-limit` on the select step to change the batch size. Empty or `0` selects all:
 
 ```yaml
 with:
-  max-prs: "50"
+  pull-request-limit: "50"
 ```
 
 For event-triggered runs, limit workflow runs in the last 24 hours. Scheduled sweeps skip this limit. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable it. Give the workflow `actions: read` to enforce it:
@@ -151,7 +151,7 @@ Scheduled runs use the default branch and receive repository secrets, so BYOK wo
       - name: Galactica
         uses: codingjoe/Galactica@v2
         with:
-          pr-number: ${{ matrix.pr }}
+          pull-request-number: ${{ matrix.pull-request-number }}
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud
