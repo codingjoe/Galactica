@@ -15,58 +15,59 @@ Add one workflow to your repository:
 name: Compliance
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
-
-concurrency:
-  group: compliance-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 
 jobs:
+  select:
+    name: Select pull requests
+    runs-on: ubuntu-latest
+    outputs:
+      pull-request-numbers: ${{ steps.select.outputs.pull-request-numbers }}
+    permissions:
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Galactica Select
+        id: select
+        uses: codingjoe/Galactica/select@v2
+        with:
+          pull-request-limit: "25"
+
   compliance:
     name: AI guard
+    needs: select
+    if: needs.select.outputs.pull-request-numbers != '[]'
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.pull-request-number }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        pull-request-number: ${{ fromJSON(needs.select.outputs.pull-request-numbers) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
       pull-requests: write
       issues: write
       copilot-requests: write
     steps:
-      - uses: codingjoe/Galactica@main
+      - name: Galactica
+        uses: codingjoe/Galactica@v2
+        with:
+          pull-request-number: ${{ matrix.pull-request-number }}
 ```
 
-The workflow needs no checkout, build step, or PAT. Use `pull_request_target` to inspect fork pull requests.
+The workflow needs no checkout, build step, or PAT. The select job filters open pull requests by verdict label, draft state, bots, and exemptions. The compliance job runs Galactica for each selected pull request.
 
-If the repository is public, allow `pull_request_target` for this workflow. Open **Settings → Actions → Policies**, add a policy for `.github/workflows/compliance.yml`, and see [Governing workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). Private and internal repositories can skip this step.
+Remove a label to check a pull request again. Exempt pull requests stay unlabeled. Galactica filters them in the select step before it calls the model.
 
-Or run this in the repository to create the policy with `gh`:
+The select and compliance steps share label and exemption inputs. Set the same values on both steps when you override the defaults.
 
-```bash
-gh api repos/{owner}/{repo}/actions/policies -X POST --input - <<'JSON'
-{
-  "name": "Allow Galactica pull_request_target",
-  "enforcement": "active",
-  "conditions": {
-    "workflow_path": {
-      "include": [".github/workflows/compliance.yml"],
-      "exclude": []
-    }
-  },
-  "rules": [
-    {
-      "type": "restrict_action_events",
-      "parameters": {
-        "allowed_events": ["pull_request_target"]
-      }
-    }
-  ]
-}
-JSON
-```
-
-Open a pull request to test it. Galactica runs on every matching event and writes the verdict to the workflow summary.
+Open a pull request to test it. Use **Actions → Compliance → Run workflow** to run a sweep by hand.
 
 ## Read the result
 
@@ -76,9 +77,9 @@ Galactica picks one verdict and applies the matching label:
 - `hybrid` adds `🦾 hybrid` to AI-looking code or an inhuman process. The pull request stays open.
 - `toaster` adds `🤖 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
 
-Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
+Galactica skips drafts, bots, and exempt roles. It leaves skipped pull requests unlabeled.
 
-Galactica comments findings only on closed pull requests. A toaster pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
+When Galactica closes a toaster pull request, it posts one report comment. When a pull request stays open, only the verdict goes to the workflow summary.
 
 ## Tune the policy
 
@@ -88,47 +89,30 @@ Keep toaster pull requests open but still label them:
 
 ```yaml
 with:
-  close-pr: false
+  close-pull-request: false
 ```
 
-Fail the job for a verdict. Both flags default to `false`:
+Change the labels. Add these inputs under `with:` on both Galactica steps:
 
 ```yaml
-with:
-  fail-on-ai: true
-  fail-on-slop: true
+label-human: "✅ human"
+label-ai: "🦾 hybrid"
+label-slop: "🤖 toaster"
 ```
 
-Change the labels:
+By default, admins, organization members, and collaborators are exempt. Add this input under `with:` on both Galactica steps to change exemptions:
 
 ```yaml
-with:
-  label-human: "✅ human"
-  label-ai: "🦾 hybrid"
-  label-slop: "🤖 toaster"
-```
-
-By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Exempt only admins:
-
-```yaml
-with:
-  exempt-roles: "admin"
+exempt-roles: "admin"
 ```
 
 Set `exempt-roles` to an empty string to disable role exemptions.
 
-Change the default-branch commit threshold. Set `0` or an empty value to disable it:
+Check up to 25 unlabeled pull requests per schedule run. Set `pull-request-limit` on the select step to change the batch size. Empty or `0` selects all:
 
 ```yaml
 with:
-  exempt-min-commits: "10"
-```
-
-Cap workflow runs in the last 24 hours. Galactica allows 25 runs by default. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable the cap. Keep `actions: read` in the workflow permissions to enforce it:
-
-```yaml
-with:
-  throttle-per-day: "10"
+  pull-request-limit: "50"
 ```
 
 Append repository rules to the built-in prompt:
@@ -140,30 +124,17 @@ with:
     Do not use vendored files as evidence.
 ```
 
-## Use your own model
+## Bring Your Own Key (BYOK)
 
 GitHub-hosted Copilot is the default. To use your own provider key, set `api-key`, `base-url`, and `model`. Pick `openai`, `azure`, or `anthropic` for `provider`. The default provider is `openai`. To choose a different GitHub-hosted Copilot model, set `model` without `api-key`.
 
+Scheduled runs use the default branch and receive repository secrets, so BYOK works for fork pull requests.
+
 ```yaml
-# .github/workflows/compliance.yml
-name: Compliance
-
-on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
-
-jobs:
-  compliance:
-    name: AI guard
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: write
-      issues: write
-    steps:
-      - uses: codingjoe/Galactica@main
+      - name: Galactica
+        uses: codingjoe/Galactica@v2
         with:
+          pull-request-number: ${{ matrix.pull-request-number }}
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud
