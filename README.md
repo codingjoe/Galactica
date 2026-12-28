@@ -26,7 +26,6 @@ jobs:
     outputs:
       pull-request-numbers: ${{ steps.select.outputs.pull-request-numbers }}
     permissions:
-      contents: read
       issues: read
       pull-requests: read
     steps:
@@ -78,9 +77,9 @@ Galactica picks one verdict and applies the matching label:
 - `hybrid` adds `🦾 hybrid` to AI-looking code or an inhuman process. The pull request stays open.
 - `toaster` adds `🤖 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
 
-Galactica skips drafts, bots, exempt roles, and authors with enough commits on the default branch. It leaves skipped pull requests unlabeled.
+Galactica skips drafts, bots, and exempt roles. It leaves skipped pull requests unlabeled.
 
-Galactica comments findings only on closed pull requests. A toaster pull request gets one report comment. When a pull request stays open, only the verdict goes to the workflow summary. Galactica removes stale report comments.
+When Galactica closes a toaster pull request, it posts one report comment. When a pull request stays open, only the verdict goes to the workflow summary.
 
 ## Tune the policy
 
@@ -93,14 +92,6 @@ with:
   close-pull-request: false
 ```
 
-Fail the job for a verdict. Both flags default to `false`:
-
-```yaml
-with:
-  fail-on-ai: true
-  fail-on-slop: true
-```
-
 Change the labels. Add these inputs under `with:` on both Galactica steps:
 
 ```yaml
@@ -109,27 +100,19 @@ label-ai: "🦾 hybrid"
 label-slop: "🤖 toaster"
 ```
 
-By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Add these inputs under `with:` on both Galactica steps to change exemptions:
+By default, admins, organization members, and collaborators are exempt. Add this input under `with:` on both Galactica steps to change exemptions:
 
 ```yaml
 exempt-roles: "admin"
-exempt-commit-threshold: "10"
 ```
 
-Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-commit-threshold` to `0` or an empty value to disable the commit threshold.
+Set `exempt-roles` to an empty string to disable role exemptions.
 
 Check up to 25 unlabeled pull requests per schedule run. Set `pull-request-limit` on the select step to change the batch size. Empty or `0` selects all:
 
 ```yaml
 with:
   pull-request-limit: "50"
-```
-
-For event-triggered runs, limit workflow runs in the last 24 hours. Scheduled sweeps skip this limit. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable it. Give the workflow `actions: read` to enforce it:
-
-```yaml
-with:
-  throttle-per-day: "10"
 ```
 
 Append repository rules to the built-in prompt:

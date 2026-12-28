@@ -16,9 +16,6 @@ inputs:
   exempt-roles:
     description: Comma-separated roles to exempt. Empty disables exemptions.
     default: admin,member,collaborator
-  exempt-commit-threshold:
-    description: Default-branch commit threshold that exempts an author. Empty disables.
-    default: "5"
 outputs:
   pull-request-numbers:
     description: JSON array of selected pull request numbers.
@@ -33,13 +30,11 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GITHUB_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
-        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GALACTICA_PULL_REQUEST_LIMIT: ${{ inputs.pull-request-limit }}
         GALACTICA_LABEL_HUMAN: ${{ inputs.label-human }}
         GALACTICA_LABEL_AI: ${{ inputs.label-ai }}
         GALACTICA_LABEL_SLOP: ${{ inputs.label-slop }}
         GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
-        GALACTICA_EXEMPT_COMMIT_THRESHOLD: ${{ inputs.exempt-commit-threshold }}
       run: |
         set -euo pipefail
 
@@ -50,87 +45,24 @@ runs:
         fi
         pull_request_limit=$((10#$pull_request_limit))
 
-        exempt_commit_threshold=${GALACTICA_EXEMPT_COMMIT_THRESHOLD:-0}
-        if [[ ! $exempt_commit_threshold =~ ^[0-9]+$ ]]; then
-          echo "::error title=Galactica::exempt-commit-threshold must be a non-negative integer."
-          exit 1
-        fi
-        exempt_commit_threshold=$((10#$exempt_commit_threshold))
-
-        default_branch=${DEFAULT_BRANCH:-}
-        if [[ -z $default_branch ]]; then
-          default_branch=$(gh api "repos/$GH_REPO" --jq '.default_branch')
-        fi
-
-        fetch_commit_count() {
-          local author_login=$1 api_response link_header last_page response_body
-          api_response=$(gh api --include --method GET "repos/$GH_REPO/commits" \
-            -f author="$author_login" -f sha="$default_branch" -f per_page=1 2>/dev/null) || { printf '0'; return; }
-          link_header=$(printf '%s\n' "$api_response" | grep -i '^link:' | tail -n 1 || true)
-          last_page=$(printf '%s\n' "$link_header" | grep -o 'page=[0-9]*>; rel="last"' | grep -o '[0-9]*' | head -n 1 || true)
-          if [[ -n $last_page ]]; then
-            printf '%s' "$last_page"
-            return
-          fi
-          response_body=$(printf '%s\n' "$api_response" | sed -n '/^\r\{0,1\}$/,$p' | tail -n +2)
-          if [[ -z $response_body || $response_body == '[]' ]]; then
-            printf '0'
-          else
-            printf '1'
-          fi
-        }
-
         query="repo:$GH_REPO is:pr is:open draft:false -label:\"$GALACTICA_LABEL_HUMAN\" -label:\"$GALACTICA_LABEL_AI\" -label:\"$GALACTICA_LABEL_SLOP\""
 
         search_response=$(gh api --paginate --slurp --method GET search/issues \
           -f q="$query" -f per_page=100 -f sort=created -f order=desc)
 
-        candidates=$(printf '%s\n' "$search_response" | jq -r \
-          --arg exempt "${GALACTICA_EXEMPT_ROLES:-}" '
+        pull_request_numbers=$(printf '%s\n' "$search_response" | jq -c \
+          --arg exempt "${GALACTICA_EXEMPT_ROLES:-}" \
+          --argjson limit "$pull_request_limit" '
             def resolve_role:
               (.author_association // "" | ascii_downcase)
               | if . == "owner" then "admin"
                 elif . == "member" then "member"
                 elif . == "collaborator" then "collaborator"
                 else "" end;
-            .[].items[]
-            | select((.user.login // "" | endswith("[bot]")) | not)
-            | select(resolve_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
-            | [.number, (.user.login // "")]
-            | @tsv
+            [.[].items[]
+             | select((.user.login // "" | endswith("[bot]")) | not)
+             | select(resolve_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
+             | .number]
+            | if $limit > 0 then .[0:$limit] else . end
           ')
-
-        cache_directory=$(mktemp -d "${RUNNER_TEMP:-/tmp}/galactica-select.XXXXXX")
-        trap 'rm -rf "$cache_directory"' EXIT
-        selected_pull_request_numbers=()
-        while IFS=$'\t' read -r pull_request_number author_login; do
-          [[ -n $pull_request_number ]] || continue
-          if (( exempt_commit_threshold > 0 )) && [[ -n $author_login ]]; then
-            author_cache_file="$cache_directory/$author_login"
-            if [[ ! -f $author_cache_file ]]; then
-              commit_count=$(fetch_commit_count "$author_login")
-              if [[ ! $commit_count =~ ^[0-9]+$ ]]; then
-                commit_count=0
-              fi
-              if (( 10#$commit_count >= exempt_commit_threshold )); then
-                printf '1' > "$author_cache_file"
-              else
-                printf '0' > "$author_cache_file"
-              fi
-            fi
-            if [[ $(<"$author_cache_file") == 1 ]]; then
-              continue
-            fi
-          fi
-          selected_pull_request_numbers+=("$pull_request_number")
-          if (( pull_request_limit > 0 && ${#selected_pull_request_numbers[@]} >= pull_request_limit )); then
-            break
-          fi
-        done <<<"$candidates"
-
-        if ((${#selected_pull_request_numbers[@]} == 0)); then
-          echo "pull-request-numbers=[]" >> "$GITHUB_OUTPUT"
-        else
-          pull_request_numbers=$(printf '%s\n' "${selected_pull_request_numbers[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber)')
-          echo "pull-request-numbers=$pull_request_numbers" >> "$GITHUB_OUTPUT"
-        fi
+        echo "pull-request-numbers=$pull_request_numbers" >> "$GITHUB_OUTPUT"

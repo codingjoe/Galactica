@@ -10,7 +10,6 @@ jobs:
     outputs:
       pull-request-numbers: ${{ steps.select.outputs.pull-request-numbers }}
     permissions:
-      contents: read
       issues: read
       pull-requests: read
     steps:
@@ -20,7 +19,6 @@ jobs:
         with:
           pull-request-limit: "25"
           exempt-roles: ""
-          exempt-commit-threshold: "0"
   compliance:
     name: AI guard
     needs: select
@@ -45,7 +43,6 @@ jobs:
         with:
           pull-request-number: ${{ matrix.pull-request-number }}
           exempt-roles: ""
-          exempt-commit-threshold: "0"
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud

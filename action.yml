@@ -15,7 +15,7 @@ inputs:
   base-url:
     description: Provider API endpoint. Required with api-key.
   pull-request-number:
-    description: Pull request number. Required outside pull request events.
+    description: Pull request number.
   label-human:
     description: Label clean pull requests.
     default: "🧬 human"
@@ -28,91 +28,14 @@ inputs:
   close-pull-request:
     description: Close toaster pull requests.
     default: "true"
-  fail-on-ai:
-    description: Fail the step for AI-looking code.
-    default: "false"
-  fail-on-slop:
-    description: Fail the step for AI copy or author comments.
-    default: "false"
   exempt-roles:
     description: Comma-separated roles to exempt. Empty disables exemptions.
     default: admin,member,collaborator
-  exempt-commit-threshold:
-    description: Default-branch commit threshold that exempts an author. Empty disables.
-    default: "5"
   additional-instructions:
     description: Extra policy appended to the built-in prompt.
-  throttle-per-day:
-    description: Maximum event-triggered runs in the last 24 hours. Empty or 0 disables.
-    default: "25"
 runs:
   using: composite
   steps:
-    - name: Throttle
-      id: throttle
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GITHUB_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        WORKFLOW_REF: ${{ github.workflow_ref }}
-        RUN_ID: ${{ github.run_id }}
-        EVENT_NAME: ${{ github.event_name }}
-        GALACTICA_THROTTLE_PER_DAY: ${{ inputs.throttle-per-day }}
-        AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
-      run: |
-        set -euo pipefail
-
-        limit=${GALACTICA_THROTTLE_PER_DAY:-0}
-        if [[ ! $limit =~ ^[0-9]+$ ]]; then
-          echo "::error title=Galactica::throttle-per-day must be a non-negative integer."
-          exit 1
-        fi
-        if (( 10#$limit == 0 )); then
-          exit 0
-        fi
-
-        case ${EVENT_NAME:-} in
-          schedule|workflow_dispatch) exit 0 ;;
-        esac
-
-        case ${AUTHOR_ASSOCIATION:-} in
-          OWNER|MEMBER|COLLABORATOR) exit 0 ;;
-        esac
-
-        workflow_path=${WORKFLOW_REF%@*}
-        workflow_path=${workflow_path#*/}
-        workflow_path=${workflow_path#*/}
-        if [[ -z $workflow_path ]]; then
-          echo "::error title=Galactica::Cannot determine the workflow path for throttling."
-          exit 1
-        fi
-
-        cutoff=$(python3 -c '
-        import datetime
-        now = datetime.datetime.now(datetime.timezone.utc)
-        print((now - datetime.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        ')
-        if ! runs=$(gh api --paginate -X GET "repos/$GH_REPO/actions/runs" \
-          -f created=">=$cutoff" -f per_page=100 \
-          --jq '.workflow_runs[] | [.id, .path] | @tsv'); then
-          echo "::error title=Galactica::Throttle check failed. Give the job the 'actions: read' permission."
-          exit 1
-        fi
-        count=$(awk -F '\t' -v path="$workflow_path" -v run="$RUN_ID" '
-          $2 == path && $1 != run { total++ }
-          END { print total + 0 }
-        ' <<<"$runs")
-
-        if (( count >= 10#$limit )); then
-          echo "::error title=Galactica::Daily throttle reached ($count runs in the last 24 hours, limit $limit)."
-          {
-            printf '## Galactica\n\n'
-            printf '**Verdict:** none\n\n'
-            printf 'Failed: throttled at %s runs per day.\n' "$limit"
-          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-          exit 1
-        fi
     - name: Preflight
       id: preflight
       shell: bash
@@ -121,14 +44,13 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         GALACTICA_PULL_REQUEST_NUMBER: ${{ inputs.pull-request-number }}
-        EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         set -euo pipefail
 
-        pull_request_number=${GALACTICA_PULL_REQUEST_NUMBER:-${EVENT_PULL_REQUEST_NUMBER:-}}
+        pull_request_number=${GALACTICA_PULL_REQUEST_NUMBER:-}
         if [[ -z $pull_request_number ]]; then
-          echo "::error title=Galactica::Set the pull-request-number input or trigger Galactica from a pull request event."
+          echo "::error title=Galactica::Set the pull-request-number input."
           exit 1
         fi
         if [[ ! $pull_request_number =~ ^[1-9][0-9]*$ ]]; then
@@ -165,20 +87,14 @@ runs:
         GALACTICA_LABEL_AI: ${{ inputs.label-ai }}
         GALACTICA_LABEL_SLOP: ${{ inputs.label-slop }}
         GALACTICA_CLOSE_PULL_REQUEST: ${{ inputs.close-pull-request }}
-        GALACTICA_FAIL_ON_AI: ${{ inputs.fail-on-ai }}
-        GALACTICA_FAIL_ON_SLOP: ${{ inputs.fail-on-slop }}
         GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
-        GALACTICA_EXEMPT_COMMIT_THRESHOLD: ${{ inputs.exempt-commit-threshold }}
         GALACTICA_ADDITIONAL_INSTRUCTIONS: ${{ inputs.additional-instructions }}
       run: |
         workdir=$(mktemp -d "$RUNNER_TEMP/galactica.XXXXXX")
         trap 'rm -rf "$workdir"' EXIT
         prompt="$workdir/prompt.md"
         GALACTICA_CLOSE_PULL_REQUEST=$(printf '%s' "$GALACTICA_CLOSE_PULL_REQUEST" | tr '[:upper:]' '[:lower:]')
-        GALACTICA_FAIL_ON_AI=$(printf '%s' "$GALACTICA_FAIL_ON_AI" | tr '[:upper:]' '[:lower:]')
-        GALACTICA_FAIL_ON_SLOP=$(printf '%s' "$GALACTICA_FAIL_ON_SLOP" | tr '[:upper:]' '[:lower:]')
         GALACTICA_EXEMPT_ROLES=$(printf '%s' "$GALACTICA_EXEMPT_ROLES" | tr '[:upper:]' '[:lower:]')
-        GALACTICA_EXEMPT_COMMIT_THRESHOLD=${GALACTICA_EXEMPT_COMMIT_THRESHOLD:-0}
         if [[ -n ${AUTHOR_LOGIN:-} ]]; then
           author_profile=$(gh api "users/$AUTHOR_LOGIN" --jq '{created_at, public_repos, followers, following, public_gists}' 2>/dev/null || printf '{}')
         else
@@ -198,7 +114,6 @@ runs:
           printf -- '- Toaster label: %s\n' "$GALACTICA_LABEL_SLOP"
           printf -- '- Close toaster pull requests: %s\n' "$GALACTICA_CLOSE_PULL_REQUEST"
           printf -- '- Exempt roles: %s\n' "$GALACTICA_EXEMPT_ROLES"
-          printf -- '- Exempt commit threshold: %s\n' "$GALACTICA_EXEMPT_COMMIT_THRESHOLD"
           if [[ -n $GALACTICA_ADDITIONAL_INSTRUCTIONS ]]; then
             printf '\n## Additional instructions\n\n%s\n' "$GALACTICA_ADDITIONAL_INSTRUCTIONS"
           fi
@@ -293,19 +208,13 @@ runs:
         ' "$answer_file" > "$report_file" || true
         if [[ ! -s $report_file ]]; then
           {
-            printf '<!-- galactica:report -->\n'
             printf '## Galactica\n\n'
             printf '**Verdict:** %s\n' "${verdict:-none}"
           } > "$report_file"
         fi
-        if ! grep -q '<!-- galactica:report -->' "$report_file"; then
-          { printf '<!-- galactica:report -->\n'; cat "$report_file"; } > "$report_file.tmp"
-          mv "$report_file.tmp" "$report_file"
-        fi
 
         reason_file="$workdir/reason.md"
         awk '
-          /<!-- galactica:report -->/ { next }
           /^## Galactica[[:space:]]*$/ { next }
           /^\*\*Verdict:\*\*/ { next }
           { print }
@@ -325,7 +234,6 @@ runs:
         fi
 
         label=""
-        failure=""
         closed=false
         case $verdict in
           human) label=$GALACTICA_LABEL_HUMAN ;;
@@ -353,26 +261,7 @@ runs:
         fi
 
         if [[ $closed == true ]]; then
-          comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PULL_REQUEST_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id' | awk 'NR == 1')
-          if [[ -n $comment_id ]]; then
-            gh api -X PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$(cat "$report_file")"
-          else
-            gh pr comment "$PULL_REQUEST_NUMBER" --body-file "$report_file"
-          fi
-        else
-          comment_ids=$(gh api --paginate "repos/$GH_REPO/issues/$PULL_REQUEST_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- galactica:report -->")) | .id')
-          for comment_id in $comment_ids; do
-            gh api -X DELETE "repos/$GH_REPO/issues/comments/$comment_id"
-            echo "Removed stale report comment $comment_id."
-          done
-        fi
-
-        if [[ $verdict == hybrid && $GALACTICA_FAIL_ON_AI == true ]]; then
-          failure=fail-on-ai
-        elif [[ $verdict == toaster && $GALACTICA_FAIL_ON_SLOP == true ]]; then
-          failure=fail-on-slop
+          gh pr comment "$PULL_REQUEST_NUMBER" --body-file "$report_file"
         fi
 
         if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
@@ -405,13 +294,5 @@ runs:
               cat "$reason_file"
               printf '\n'
             fi
-            if [[ -n $failure ]]; then
-              printf '\n**Result:** failed the job due to `%s`.\n' "$failure"
-            fi
           } >> "$GITHUB_STEP_SUMMARY"
-        fi
-
-        if [[ -n $failure ]]; then
-          echo "::error title=Galactica::Verdict '$verdict' fails the job due to '$failure'."
-          exit 1
         fi
