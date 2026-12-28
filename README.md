@@ -124,7 +124,7 @@ with:
     Do not use vendored files as evidence.
 ```
 
-## Use your own model
+## Bring Your Own Key (BYOK)
 
 GitHub-hosted Copilot is the default. To use your own provider key, set `api-key`, `base-url`, and `model`. Pick `openai`, `azure`, or `anthropic` for `provider`. The default provider is `openai`. To choose a different GitHub-hosted Copilot model, set `model` without `api-key`.
 
