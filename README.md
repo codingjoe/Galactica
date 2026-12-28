@@ -32,8 +32,6 @@ jobs:
       - name: Galactica Select
         id: select
         uses: codingjoe/Galactica/select@v1
-        with:
-          pull-request-limit: "25"
 
   compliance:
     name: AI guard

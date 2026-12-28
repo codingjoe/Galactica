@@ -1,7 +1,7 @@
 name: Compliance
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 jobs:
   select:
@@ -15,9 +15,8 @@ jobs:
     steps:
       - name: Galactica Select
         id: select
-        uses: codingjoe/Galactica/select@v2
+        uses: codingjoe/Galactica/select@v1
         with:
-          pull-request-limit: "25"
           exempt-roles: ""
   compliance:
     name: AI guard
@@ -39,7 +38,7 @@ jobs:
       issues: write
     steps:
       - name: Galactica
-        uses: codingjoe/Galactica@v2
+        uses: codingjoe/Galactica@v1
         with:
           pull-request-number: ${{ matrix.pull-request-number }}
           exempt-roles: ""
