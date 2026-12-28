@@ -33,8 +33,9 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - id: select
-        uses: codingjoe/Galactica/select@main
+      - name: Select pull requests
+        id: select
+        uses: codingjoe/Galactica/select@v2
         with:
           max-prs: "25"
 
@@ -55,7 +56,8 @@ jobs:
       issues: write
       copilot-requests: write
     steps:
-      - uses: codingjoe/Galactica@main
+      - name: Galactica
+        uses: codingjoe/Galactica@v2
         with:
           pr-number: ${{ matrix.pr }}
 ```
@@ -146,7 +148,8 @@ GitHub-hosted Copilot is the default. To use your own provider key, set `api-key
 Scheduled runs use the default branch and receive repository secrets, so BYOK works for fork pull requests.
 
 ```yaml
-      - uses: codingjoe/Galactica@main
+      - name: Galactica
+        uses: codingjoe/Galactica@v2
         with:
           pr-number: ${{ matrix.pr }}
           api-key: ${{ secrets.OLLAMA_API_KEY }}

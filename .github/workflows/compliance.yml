@@ -16,8 +16,9 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - id: select
-        uses: codingjoe/Galactica/select@main
+      - name: Select pull requests
+        id: select
+        uses: codingjoe/Galactica/select@v2
         with:
           max-prs: "25"
           exempt-roles: ""
@@ -38,7 +39,8 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: codingjoe/Galactica@main
+      - name: Galactica
+        uses: codingjoe/Galactica@v2
         with:
           pr-number: ${{ matrix.pr }}
           exempt-roles: ""
