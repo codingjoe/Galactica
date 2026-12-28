@@ -22,9 +22,6 @@ on:
 jobs:
   select:
     name: Select PRs
-    concurrency:
-      group: ${{ github.workflow }}-select
-      cancel-in-progress: false
     runs-on: ubuntu-latest
     outputs:
       prs: ${{ steps.select.outputs.prs }}
