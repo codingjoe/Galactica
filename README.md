@@ -31,6 +31,7 @@ jobs:
       prs: ${{ steps.select.outputs.prs }}
     permissions:
       contents: read
+      issues: read
       pull-requests: read
     steps:
       - name: Select pull requests

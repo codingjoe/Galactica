@@ -123,8 +123,6 @@ runs:
         GALACTICA_PR_NUMBER: ${{ inputs.pr-number }}
         EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
-        GALACTICA_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
       run: |
         set -euo pipefail
 
@@ -146,65 +144,12 @@ runs:
         echo "default_branch=$default_branch" >> "$GITHUB_OUTPUT"
 
         pr=$(gh api "repos/$GH_REPO/pulls/$pr_number")
-        state=$(jq -r '.state' <<<"$pr")
-        draft=$(jq -r '.draft' <<<"$pr")
         author_login=$(jq -r '.user.login // ""' <<<"$pr")
-        author_association=$(jq -r '.author_association // ""' <<<"$pr")
         echo "author_login=$author_login" >> "$GITHUB_OUTPUT"
-
-        exempt_roles=$(printf '%s' "${GALACTICA_EXEMPT_ROLES:-}" | tr '[:upper:]' '[:lower:]')
-        exempt_min_commits=${GALACTICA_EXEMPT_MIN_COMMITS:-0}
-        if [[ ! $exempt_min_commits =~ ^[0-9]+$ ]]; then
-          echo "::error title=Galactica::exempt-min-commits must be a non-negative integer."
-          exit 1
-        fi
-
-        association=$(printf '%s' "$author_association" | tr '[:upper:]' '[:lower:]')
-        case $association in
-          owner) role=admin ;;
-          member) role=member ;;
-          collaborator) role=collaborator ;;
-          *) role="" ;;
-        esac
-
-        skip_reason=""
-        if [[ $state != open ]]; then
-          skip_reason="The pull request is no longer open."
-        elif [[ $draft == true ]]; then
-          skip_reason="Draft pull requests are skipped."
-        elif [[ $author_login == *"[bot]" ]]; then
-          skip_reason="Bot pull requests are skipped."
-        elif [[ -n $role && ",$exempt_roles," == *",$role,"* ]]; then
-          skip_reason="Author role '$role' is exempt."
-        elif (( 10#$exempt_min_commits > 0 )) && [[ -n $author_login ]]; then
-          commits=$(gh api --paginate --slurp "repos/$GH_REPO/commits?author=$author_login&sha=$default_branch&per_page=100" 2>/dev/null \
-            | jq 'map(length) | add // 0' 2>/dev/null || printf '0')
-          if [[ ! $commits =~ ^[0-9]+$ ]]; then
-            commits=0
-          fi
-          if (( 10#$commits >= 10#$exempt_min_commits )); then
-            skip_reason="Author has $commits commits on the default branch."
-          fi
-        fi
-
-        if [[ -n $skip_reason ]]; then
-          echo "skip=true" >> "$GITHUB_OUTPUT"
-          if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-            {
-              printf '## Galactica\n\n'
-              printf '**Verdict:** none\n\n'
-              printf 'Skipped pull request #%s: %s\n' "$pr_number" "$skip_reason"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit 0
-        fi
-        echo "skip=false" >> "$GITHUB_OUTPUT"
     - name: Install Copilot CLI
-      if: steps.preflight.outputs.skip != 'true'
       shell: bash
       run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
     - name: Galactica
-      if: steps.preflight.outputs.skip != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

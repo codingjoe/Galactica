@@ -80,12 +80,12 @@ runs:
           fi
         }
 
-        pulls=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --slurp)
+        query="repo:$GH_REPO is:pr is:open draft:false -label:\"$GALACTICA_LABEL_HUMAN\" -label:\"$GALACTICA_LABEL_AI\" -label:\"$GALACTICA_LABEL_SLOP\""
 
-        candidates=$(printf '%s\n' "$pulls" | jq -r \
-          --arg human "$GALACTICA_LABEL_HUMAN" \
-          --arg ai "$GALACTICA_LABEL_AI" \
-          --arg slop "$GALACTICA_LABEL_SLOP" \
+        search=$(gh api --paginate --slurp --method GET search/issues \
+          -f q="$query" -f per_page=100 -f sort=created -f order=desc)
+
+        candidates=$(printf '%s\n' "$search" | jq -r \
           --arg exempt "${GALACTICA_EXEMPT_ROLES:-}" '
             def exempt_role:
               (.author_association // "" | ascii_downcase)
@@ -93,10 +93,8 @@ runs:
                 elif . == "member" then "member"
                 elif . == "collaborator" then "collaborator"
                 else "" end;
-            add[]
-            | select(.draft == false)
+            .[].items[]
             | select((.user.login // "" | endswith("[bot]")) | not)
-            | select([.labels[].name] | any(. == $human or . == $ai or . == $slop) | not)
             | select(exempt_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
             | [.number, (.user.login // "")]
             | @tsv
