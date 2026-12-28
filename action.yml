@@ -16,6 +16,12 @@ inputs:
     description: Provider API endpoint. Required with api-key.
   pr-number:
     description: Pull request number. Required on schedule and workflow_dispatch.
+  select:
+    description: Select open pull requests and output them as a JSON array.
+    default: "false"
+  max-prs:
+    description: Max pull requests to select. Empty or 0 selects all.
+    default: "25"
   label-human:
     description: Label clean pull requests.
     default: "🧬 human"
@@ -45,11 +51,127 @@ inputs:
   throttle-per-day:
     description: Max event-triggered runs in the last 24 hours. Empty or 0 disables.
     default: "25"
+outputs:
+  prs:
+    description: JSON array of selected pull request numbers.
+    value: ${{ steps.select.outputs.prs }}
 runs:
   using: composite
   steps:
+    - name: Select
+      id: select
+      if: inputs.select == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GALACTICA_MAX_PRS: ${{ inputs.max-prs }}
+        GALACTICA_LABEL_HUMAN: ${{ inputs.label-human }}
+        GALACTICA_LABEL_AI: ${{ inputs.label-ai }}
+        GALACTICA_LABEL_SLOP: ${{ inputs.label-slop }}
+        GALACTICA_EXEMPT_ROLES: ${{ inputs.exempt-roles }}
+        GALACTICA_EXEMPT_MIN_COMMITS: ${{ inputs.exempt-min-commits }}
+      run: |
+        set -euo pipefail
+
+        max_prs=${GALACTICA_MAX_PRS:-0}
+        if [[ ! $max_prs =~ ^[0-9]+$ ]]; then
+          echo "::error title=Galactica::max-prs must be a non-negative integer."
+          exit 1
+        fi
+        max_prs=$((10#$max_prs))
+
+        exempt_min_commits=${GALACTICA_EXEMPT_MIN_COMMITS:-0}
+        if [[ ! $exempt_min_commits =~ ^[0-9]+$ ]]; then
+          echo "::error title=Galactica::exempt-min-commits must be a non-negative integer."
+          exit 1
+        fi
+        exempt_min_commits=$((10#$exempt_min_commits))
+
+        default_branch=${DEFAULT_BRANCH:-}
+        if [[ -z $default_branch ]]; then
+          default_branch=$(gh api "repos/$GH_REPO" --jq '.default_branch')
+        fi
+
+        count_commits() {
+          local login=$1 response link last body
+          response=$(gh api --include --method GET "repos/$GH_REPO/commits" \
+            -f author="$login" -f sha="$default_branch" -f per_page=1 2>/dev/null) || { printf '0'; return; }
+          link=$(printf '%s\n' "$response" | grep -i '^link:' | tail -n 1 || true)
+          last=$(printf '%s\n' "$link" | grep -o 'page=[0-9]*>; rel="last"' | grep -o '[0-9]*' | head -n 1 || true)
+          if [[ -n $last ]]; then
+            printf '%s' "$last"
+            return
+          fi
+          body=$(printf '%s\n' "$response" | sed -n '/^\r\{0,1\}$/,$p' | tail -n +2)
+          if [[ -z $body || $body == '[]' ]]; then
+            printf '0'
+          else
+            printf '1'
+          fi
+        }
+
+        pulls=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --slurp)
+
+        candidates=$(printf '%s\n' "$pulls" | jq -r \
+          --arg human "$GALACTICA_LABEL_HUMAN" \
+          --arg ai "$GALACTICA_LABEL_AI" \
+          --arg slop "$GALACTICA_LABEL_SLOP" \
+          --arg exempt "${GALACTICA_EXEMPT_ROLES:-}" '
+            def exempt_role:
+              (.author_association // "" | ascii_downcase)
+              | if . == "owner" then "admin"
+                elif . == "member" then "member"
+                elif . == "collaborator" then "collaborator"
+                else "" end;
+            add[]
+            | select(.draft == false)
+            | select((.user.login // "" | endswith("[bot]")) | not)
+            | select([.labels[].name] | any(. == $human or . == $ai or . == $slop) | not)
+            | select(exempt_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
+            | [.number, (.user.login // "")]
+            | @tsv
+          ')
+
+        cache_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/galactica-select.XXXXXX")
+        trap 'rm -rf "$cache_dir"' EXIT
+        selected=()
+        while IFS=$'\t' read -r number login; do
+          [[ -n $number ]] || continue
+          if (( exempt_min_commits > 0 )) && [[ -n $login ]]; then
+            cache_file="$cache_dir/$login"
+            if [[ ! -f $cache_file ]]; then
+              commits=$(count_commits "$login")
+              if [[ ! $commits =~ ^[0-9]+$ ]]; then
+                commits=0
+              fi
+              if (( 10#$commits >= exempt_min_commits )); then
+                printf '1' > "$cache_file"
+              else
+                printf '0' > "$cache_file"
+              fi
+            fi
+            if [[ $(<"$cache_file") == 1 ]]; then
+              continue
+            fi
+          fi
+          selected+=("$number")
+          if (( max_prs > 0 && ${#selected[@]} >= max_prs )); then
+            break
+          fi
+        done <<<"$candidates"
+
+        if ((${#selected[@]} == 0)); then
+          echo "prs=[]" >> "$GITHUB_OUTPUT"
+        else
+          prs=$(printf '%s\n' "${selected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber)')
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+        fi
     - name: Throttle
       id: throttle
+      if: inputs.select != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -115,6 +237,7 @@ runs:
         fi
     - name: Preflight
       id: preflight
+      if: inputs.select != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -200,11 +323,11 @@ runs:
         fi
         echo "skip=false" >> "$GITHUB_OUTPUT"
     - name: Install Copilot CLI
-      if: steps.preflight.outputs.skip != 'true'
+      if: inputs.select != 'true' && steps.preflight.outputs.skip != 'true'
       shell: bash
       run: command -v copilot >/dev/null 2>&1 || npm install --global --silent @github/copilot@1.0.125
     - name: Galactica
-      if: steps.preflight.outputs.skip != 'true'
+      if: inputs.select != 'true' && steps.preflight.outputs.skip != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

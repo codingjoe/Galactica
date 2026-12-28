@@ -23,49 +23,21 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-env:
-  LABEL_HUMAN: "🧬 human"
-  LABEL_AI: "🦾 hybrid"
-  LABEL_SLOP: "🤖 toaster"
-  EXEMPT_ROLES: "admin,member,collaborator"
-  MAX_PRS: "25"
-
 jobs:
   select:
     name: Select PRs
     runs-on: ubuntu-latest
     outputs:
-      prs: ${{ steps.list.outputs.prs }}
+      prs: ${{ steps.select.outputs.prs }}
     permissions:
+      contents: read
       pull-requests: read
     steps:
-      - id: list
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --slurp \
-            | jq -c \
-              --arg human "$LABEL_HUMAN" \
-              --arg ai "$LABEL_AI" \
-              --arg slop "$LABEL_SLOP" \
-              --arg exempt "$EXEMPT_ROLES" \
-              --argjson max "$MAX_PRS" '
-                def exempt_role:
-                  (.author_association // "" | ascii_downcase)
-                  | if . == "owner" then "admin"
-                    elif . == "member" then "member"
-                    elif . == "collaborator" then "collaborator"
-                    else "" end;
-                [add[] | select(.draft == false)
-                 | select((.user.login // "" | endswith("[bot]")) | not)
-                 | select([.labels[].name] | any(. == $human or . == $ai or . == $slop) | not)
-                 | select(exempt_role as $role | ($role == "") or (($exempt | ascii_downcase | split(",")) | index($role) | not))
-                 | .number]
-                | .[0:$max]
-              ')
-          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+      - id: select
+        uses: codingjoe/Galactica@main
+        with:
+          select: true
+          max-prs: "25"
 
   compliance:
     name: AI guard
@@ -87,19 +59,15 @@ jobs:
       - uses: codingjoe/Galactica@main
         with:
           pr-number: ${{ matrix.pr }}
-          label-human: ${{ env.LABEL_HUMAN }}
-          label-ai: ${{ env.LABEL_AI }}
-          label-slop: ${{ env.LABEL_SLOP }}
-          exempt-roles: ${{ env.EXEMPT_ROLES }}
 ```
 
-The workflow needs no checkout, build step, or PAT. It runs on a schedule and checks open pull requests that do not have a verdict label. Remove a label to check a pull request again.
+The workflow needs no checkout, build step, or PAT. The select job filters open pull requests by verdict label, draft state, bots, and exemptions. The compliance job runs Galactica for each selected pull request.
 
-Skipped pull requests stay unlabeled. Galactica checks exemptions before it calls the model, so skipped pull requests are cheap.
+Remove a label to check a pull request again. Exempt pull requests stay unlabeled. Galactica filters them in the select step before it calls the model.
+
+The select and compliance steps share label and exemption inputs. Set the same values on both steps when you override the defaults.
 
 Open a pull request to test it. Use **Actions → Compliance → Run workflow** to run a sweep by hand.
-
-For instant checks on every pull request event, use the `pull_request_target` trigger instead. Public repositories block it by default and need an Actions policy for the workflow.
 
 ## Read the result
 
@@ -132,29 +100,29 @@ with:
   fail-on-slop: true
 ```
 
-Change the labels in the workflow environment:
+Change the labels. Add these inputs under `with:` on both Galactica steps:
 
 ```yaml
-env:
-  LABEL_HUMAN: "✅ human"
-  LABEL_AI: "🦾 hybrid"
-  LABEL_SLOP: "🤖 toaster"
+label-human: "✅ human"
+label-ai: "🦾 hybrid"
+label-slop: "🤖 toaster"
 ```
 
-By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Exempt only admins:
+By default, admins, organization members, collaborators, and authors with 5 or more commits on the default branch are exempt. Add these inputs under `with:` on both Galactica steps to change exemptions:
 
 ```yaml
-env:
-  EXEMPT_ROLES: "admin"
+exempt-roles: "admin"
+exempt-min-commits: "10"
 ```
 
-Set `EXEMPT_ROLES` to an empty string to disable role exemptions.
+Set `exempt-roles` to an empty string to disable role exemptions. Set `exempt-min-commits` to `0` or an empty value to disable the commit threshold.
 
-Change the default-branch commit threshold. Set `0` or an empty value to disable it:
+Check up to 25 unlabeled pull requests per schedule run. Set `max-prs` on the select step to change the batch size. Empty or `0` selects all:
 
 ```yaml
 with:
-  exempt-min-commits: "10"
+  select: true
+  max-prs: "50"
 ```
 
 For event-triggered runs, limit workflow runs in the last 24 hours. Scheduled sweeps skip this limit. The limit does not apply to owners, organization members, and collaborators. Set `0` or an empty value to disable it. Give the workflow `actions: read` to enforce it:
@@ -163,8 +131,6 @@ For event-triggered runs, limit workflow runs in the last 24 hours. Scheduled sw
 with:
   throttle-per-day: "10"
 ```
-
-Check up to 25 unlabeled pull requests per schedule run. Change `MAX_PRS` in the workflow environment to raise or lower the batch size.
 
 Append repository rules to the built-in prompt:
 
@@ -185,10 +151,6 @@ Scheduled runs use the default branch and receive repository secrets, so BYOK wo
       - uses: codingjoe/Galactica@main
         with:
           pr-number: ${{ matrix.pr }}
-          label-human: ${{ env.LABEL_HUMAN }}
-          label-ai: ${{ env.LABEL_AI }}
-          label-slop: ${{ env.LABEL_SLOP }}
-          exempt-roles: ${{ env.EXEMPT_ROLES }}
           api-key: ${{ secrets.OLLAMA_API_KEY }}
           base-url: https://ollama.com/v1
           model: mimo-v2.6-flash:cloud
