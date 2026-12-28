@@ -31,7 +31,7 @@ jobs:
     steps:
       - name: Galactica Select
         id: select
-        uses: codingjoe/Galactica/select@v2
+        uses: codingjoe/Galactica/select@v1
         with:
           pull-request-limit: "25"
 
@@ -56,7 +56,7 @@ jobs:
       copilot-requests: write
     steps:
       - name: Galactica
-        uses: codingjoe/Galactica@v2
+        uses: codingjoe/Galactica@v1
         with:
           pull-request-number: ${{ matrix.pull-request-number }}
 ```
@@ -132,7 +132,7 @@ Scheduled runs use the default branch and receive repository secrets, so BYOK wo
 
 ```yaml
       - name: Galactica
-        uses: codingjoe/Galactica@v2
+        uses: codingjoe/Galactica@v1
         with:
           pull-request-number: ${{ matrix.pull-request-number }}
           api-key: ${{ secrets.OLLAMA_API_KEY }}
