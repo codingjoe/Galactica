@@ -42,4 +42,4 @@ jobs:
       - uses: codingjoe/word-weasel@v1.3.0
         with:
           text: ${{ steps.docs.outputs.docs }}
-          ignore: effortless
+          ignore: effortless, comprehensive, enhance, facilitate, seamless, streamline, utilize

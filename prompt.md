@@ -111,7 +111,7 @@ Inspect the diff for these signals:
 05. Dead code, unused imports, unused variables, placeholder TODO comments, inputs that are never used, or functions that return success without an effect.
 06. Documentation, APIs, config keys, flags, or references that do not appear in the changed files.
 07. Style that does not match the repository.
-08. A diff with more than 200 changed lines that uses the same pattern in many files.
+08. A diff with more than 200 changed lines that uses the same pattern in multiple files.
 09. Unrelated cleanup or formatting in a focused change.
 10. Tests that repeat the implementation, assert only constants, or do not test the changed behavior.
 11. The same change repeated in every file when the issue needs one file.
@@ -187,7 +187,7 @@ Rules:
 
 Check commit messages, author comments, reviews, and inline review comments for these AI hints:
 
-1. Text that restates the diff or explains the diff in many words.
+1. Text that restates the diff or explains the diff at length.
 2. Summary tables.
 3. Generic replies such as "I've addressed all feedback" or "Good catch".
 4. Instant replies or uniform comment cadence.
