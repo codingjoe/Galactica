@@ -72,8 +72,8 @@ Open a pull request to test it. Use **Actions → Compliance → Run workflow** 
 Galactica picks one verdict and applies the matching label:
 
 - `human` adds `🧬 human` to pull requests with no AI signals. The pull request stays open.
-- `hybrid` adds `🦾 hybrid` to AI-looking code or an inhuman process. The pull request stays open.
-- `toaster` adds `🤖 toaster` to AI copy or author comments. By default, Galactica closes the pull request.
+- `hybrid` adds `🦾 hybrid` to AI-looking code, AI harness branch names, or an inhuman process. The pull request stays open.
+- `toaster` adds `🤖 toaster` to AI copy or author comments. Any AI hint in the pull request title or body triggers `toaster`. By default, Galactica closes the pull request.
 
 Galactica skips drafts, bots, and exempt roles. It leaves skipped pull requests unlabeled.
 
